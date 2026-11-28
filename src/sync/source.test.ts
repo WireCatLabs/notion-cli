@@ -1,5 +1,5 @@
 import { CliError, isCliError } from "@wirecat/cli-base"
-import { type Deadline, runBudget } from "@wirecat/cli-core/background"
+import { type Deadline, runBudget } from "@wirecat/cli-core"
 import {
   type SourceContent,
   type SourceIndex,
@@ -8,7 +8,7 @@ import {
   type SourceWalk,
   syncDocuments,
 } from "@wirecat/cli-core/documents"
-import { documentSourceContract } from "@wirecat/cli-core/documents/testing"
+import { documentSourceContract } from "@wirecat/cli-core/testing"
 import { beforeEach, describe, expect, it } from "vitest"
 import type { NotionParent, NotionReads } from "../notion/reads.js"
 import { FakeNotion, fakeNotionCall } from "../testing/fake-notion-reads.js"

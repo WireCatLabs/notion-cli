@@ -1,7 +1,7 @@
 import { mkdirSync, rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { brokenKeyring, memoryKeyring } from "@wirecat/cli-base"
-import { ProfileTokenStore } from "@wirecat/cli-core/cli"
+import { ProfileTokenStore } from "@wirecat/cli-core"
 import { afterEach, expect, it } from "vitest"
 import { IDENTITY } from "./identity.js"
 import { BOT_ID, FAKE_TOKEN, fakeNotion, NOTION_VERSION_SENT, WORKSPACE_ID } from "./testing/fake-notion.js"

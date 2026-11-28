@@ -1,6 +1,6 @@
 import { mkdirSync, rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
-import { checkApiBody, type RunOptions } from "@wirecat/cli-core/cli"
+import { checkApiBody, type RunOptions } from "@wirecat/cli-core"
 import { afterEach, describe, expect, it } from "vitest"
 import type { ServiceEnvironment } from "../context.js"
 import { operations } from "../generated/manifest.js"

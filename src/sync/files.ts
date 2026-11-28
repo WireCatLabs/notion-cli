@@ -1,5 +1,5 @@
 import type { CliError } from "@wirecat/cli-base"
-import type { Deadline } from "@wirecat/cli-core/background"
+import type { Deadline } from "@wirecat/cli-core"
 import type { SourceFile } from "@wirecat/cli-core/documents"
 import type { NotionParent } from "../notion/reads.js"
 import type { FrontMatterValue } from "./front-matter.js"

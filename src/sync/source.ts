@@ -1,5 +1,5 @@
 import { CliError, isCliError } from "@wirecat/cli-base"
-import { deadlineMargin } from "@wirecat/cli-core/background"
+import { deadlineMargin } from "@wirecat/cli-core"
 import type { SourceChange, SourceContent } from "@wirecat/cli-core/documents"
 import { isItemError, isNotFound, isRefused } from "../notion/errors.js"
 import { withoutSignedLinks } from "../notion/links.js"

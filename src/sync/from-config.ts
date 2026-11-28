@@ -1,5 +1,5 @@
-import type { ServiceApiCall } from "@wirecat/cli-core/cli"
-import { documentSourceFromManifest } from "@wirecat/cli-core/documents/cli"
+import type { ServiceApiCall } from "@wirecat/cli-core"
+import { documentSourceFromManifest } from "@wirecat/cli-core/documents"
 import { API } from "../config.js"
 import { SOURCE } from "../generated/wirecat-config.js"
 import { manifestPort } from "../notion/port.js"

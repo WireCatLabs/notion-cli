@@ -1,7 +1,7 @@
 import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import type { RunOptions } from "@wirecat/cli-core/cli"
+import type { RunOptions } from "@wirecat/cli-core"
 import { mcpOverStdio } from "@wirecat/cli-core/testing"
 import { afterEach, expect, it } from "vitest"
 import type { ServiceEnvironment } from "./context.js"

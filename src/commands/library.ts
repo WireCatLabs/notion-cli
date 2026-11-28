@@ -1,31 +1,34 @@
 import { CliError, isCliError } from "@wirecat/cli-base"
 import { annotate, metaOf } from "@wirecat/cli-base/commands"
 import type { NextStep } from "@wirecat/cli-base/standards"
-import { type Deadline, progressOf } from "@wirecat/cli-core/background"
 import {
   actorOf,
   answerEntity,
   type Body,
+  type Deadline,
   FETCH,
   itemOf,
   listOf,
+  modelGateway,
+  modelTarget,
   outputFor,
   positiveCount,
+  progressOf,
   REMOTE_READ,
   refuseOffline,
   renderAnswer,
   resolveAISettings,
   writesOwnerFiles,
-} from "@wirecat/cli-core/cli"
-import { catalogFiles, syncDocuments } from "@wirecat/cli-core/documents"
+} from "@wirecat/cli-core"
 import {
   addDocumentCommands,
+  catalogFiles,
   DOCUMENT_UNTRUSTED,
   type DocumentWords,
   keepVersionsForDays,
   marksUntrusted,
-} from "@wirecat/cli-core/documents/cli"
-import { modelGateway, modelTarget } from "@wirecat/cli-core/models"
+  syncDocuments,
+} from "@wirecat/cli-core/documents"
 import { Command } from "commander"
 import * as v from "valibot"
 import { contextOf, notionCallFor, tokenOf } from "../context.js"
@@ -404,7 +407,7 @@ export const libraryCommands = (): Command[] => {
                 ...(deadline ? { deadline } : {}),
               })
               if (!embed) return synced
-              const { embedNotes } = await import("@wirecat/cli-core/services")
+              const { embedNotes } = await import("@wirecat/cli-core")
               return { ...synced, embeddings: await embedNotes(store, { maxChunks: 600, env: env(), command: CLI }) }
             }),
           )
@@ -490,7 +493,7 @@ export const libraryCommands = (): Command[] => {
         return withStore(env(), false, async (store) => {
           const folder = await ingestionOf(store).collection(principal, false)
           if (!folder) return { query, by: "words", hits: [], has_more: false }
-          const { searchNotes } = await import("@wirecat/cli-core/services")
+          const { searchNotes } = await import("@wirecat/cli-core")
           const { items, hasMore, nextOffset, ...rest } = await searchNotes(store, query, {
             ...options,
             folderIds: [folder.id],
@@ -594,7 +597,7 @@ export const libraryCommands = (): Command[] => {
   })
     .summary("keep one Notion page's text in memory, read live, without syncing a folder")
     .description(
-      "read one page live and keep its text among the sources added by hand, where memo and search all find it; " +
+      "read one page live and keep its text among the sources added by hand, where wcat and search all find it; " +
         "adding it again keeps its new text as the next revision",
     )
     .argument("<page>", "the page's id or its Notion link")

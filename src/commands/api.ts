@@ -1,4 +1,4 @@
-import { serviceApiCommand } from "@wirecat/cli-core/cli"
+import { serviceApiCommand } from "@wirecat/cli-core"
 import type { Command } from "commander"
 import { API, configuration } from "../config.js"
 import { notionFetchFor, tokenOf } from "../context.js"

@@ -1,12 +1,6 @@
 import type { Client } from "@notionhq/client"
 import { CliError, isCliError } from "@wirecat/cli-base"
-import type {
-  MeetingSource,
-  SourceMeeting,
-  SourceParticipant,
-  SummaryContent,
-  TranscriptLine,
-} from "@wirecat/cli-core/meetings"
+import type { MeetingSource, SourceMeeting, SourceParticipant, SummaryContent, TranscriptLine } from "@wirecat/cli-core"
 import * as v from "valibot"
 import { mapped, NOTION } from "./errors.js"
 import { withoutSignedLinks } from "./links.js"

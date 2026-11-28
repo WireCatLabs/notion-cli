@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process"
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
-import { parseCliConfig } from "@wirecat/cli-core/manifest"
+import { parseCliConfig } from "@wirecat/cli-core"
 import config from "../wirecat.config.ts"
 
 // wirecat.config.ts → src/generated/wirecat-config.ts, what the CLI reads of it at run time: the source and what every

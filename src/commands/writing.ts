@@ -1,7 +1,17 @@
 import { closeSync, constants, fstatSync, lstatSync, openSync, readFileSync, realpathSync } from "node:fs"
 import { CliError } from "@wirecat/cli-base"
-import { bufferedInput, commandPath, MAX_BUFFERED_INPUT, terminalAsker } from "@wirecat/cli-core/cli"
-import { guardedWrite, guardFor, keyedGuard, levelFor, newOperationId, refusedPlace } from "@wirecat/cli-core/sends"
+import {
+  bufferedInput,
+  commandPath,
+  guardedWrite,
+  guardFor,
+  keyedGuard,
+  levelFor,
+  MAX_BUFFERED_INPUT,
+  newOperationId,
+  refusedPlace,
+  terminalAsker,
+} from "@wirecat/cli-core"
 import type { Command } from "commander"
 import { PAGE_WRITE_KEYS, permissions } from "../config.js"
 import { contextOf, notionFor, notionWritesFor, tokenOf } from "../context.js"

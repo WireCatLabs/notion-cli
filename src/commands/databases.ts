@@ -11,8 +11,8 @@ import {
   renderAnswer,
   termField,
   withQuery,
-} from "@wirecat/cli-core/cli"
-import { DOCUMENT_UNTRUSTED, marksUntrusted } from "@wirecat/cli-core/documents/cli"
+} from "@wirecat/cli-core"
+import { DOCUMENT_UNTRUSTED, marksUntrusted } from "@wirecat/cli-core/documents"
 import { Command } from "commander"
 import { withNotion } from "../context.js"
 import { IDENTITY } from "../identity.js"
