@@ -5,7 +5,7 @@ import {
   LOCAL_READ,
   LOCAL_WRITE,
   ProfileTokenStore,
-} from "@wirecat/cli-core/cli"
+} from "@wirecat/cli-core"
 import { Command } from "commander"
 import { configuration } from "../config.js"
 import { IDENTITY } from "../identity.js"

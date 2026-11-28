@@ -5,11 +5,12 @@ import {
   type EventSink,
   environmentOf,
   type GlobalFlags,
+  Pacer,
   ProfileTokenStore,
+  pacePathFor,
   refuseOffline,
   serviceApiCall,
-} from "@wirecat/cli-core/cli"
-import { Pacer, pacePathFor } from "@wirecat/cli-core/sends"
+} from "@wirecat/cli-core"
 import type { Command } from "commander"
 import { API, configuration } from "./config.js"
 import { HEADERS } from "./generated/wirecat-config.js"

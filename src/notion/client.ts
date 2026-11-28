@@ -1,7 +1,7 @@
 import { Client } from "@notionhq/client"
 import { CliError, type SleepLike } from "@wirecat/cli-base"
 import { type FetchLike, hostFetch, type PacerLike, retrying, statusToCode } from "@wirecat/cli-base/http"
-import { type EventSink, providerRequest } from "@wirecat/cli-core/cli"
+import { type EventSink, providerRequest } from "@wirecat/cli-core"
 import { HEADERS, PACES } from "../generated/wirecat-config.js"
 import { BLOCKED, blocked, NOTION } from "./errors.js"
 import { READ_POST_PATHS } from "./read-posts.js"

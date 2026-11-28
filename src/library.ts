@@ -2,18 +2,18 @@ import { createHash } from "node:crypto"
 import { existsSync, readFileSync, rmSync } from "node:fs"
 import { join } from "node:path"
 import { CliError, resolvePaths, writeSecurely } from "@wirecat/cli-base"
-import type { ProviderEntry } from "@wirecat/cli-core"
 import {
   accountFileFor,
+  acquireLock,
+  type MessageStore,
   openAppStore,
   type ProfileTokenStore,
+  type ProviderEntry,
   profilesHere,
   readOnlyLockOf,
   rememberAccount,
-} from "@wirecat/cli-core/cli"
+} from "@wirecat/cli-core"
 import type { SourceContent, SourceState, SourceStatePort, SourceWalk } from "@wirecat/cli-core/documents"
-import { acquireLock } from "@wirecat/cli-core/files"
-import type { MessageStore } from "@wirecat/cli-core/store"
 import { IDENTITY } from "./identity.js"
 import { type NotionFile, type UserAccess, WORKSPACE_ROOT } from "./sync/source.js"
 

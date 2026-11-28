@@ -1,5 +1,5 @@
 import { CliError } from "@wirecat/cli-base"
-import type { ServiceApiCall } from "@wirecat/cli-core/cli"
+import type { ServiceApiCall } from "@wirecat/cli-core"
 import type {
   NotionBlock,
   NotionComment,

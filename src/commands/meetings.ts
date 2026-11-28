@@ -1,10 +1,15 @@
 import { CliError } from "@wirecat/cli-base"
 import { annotate, metaOf } from "@wirecat/cli-base/commands"
-import type { EventSink } from "@wirecat/cli-core/cli"
 import {
+  addMeetingCommands,
   type Body,
+  type EventSink,
   hasSharedContract,
   inCommandRun,
+  type MeetingCommandDeps,
+  type MeetingSource,
+  type MeetingStore,
+  type MessageStore,
   meetingAnswerBody,
   outputFor,
   overrideSharedContract,
@@ -14,10 +19,7 @@ import {
   runBudgetOf,
   writeNewFile,
   writesNewFileOnlyWith,
-} from "@wirecat/cli-core/cli"
-import type { MeetingSource, MeetingStore } from "@wirecat/cli-core/meetings"
-import { addMeetingCommands, type MeetingCommandDeps } from "@wirecat/cli-core/meetings/cli"
-import type { MessageStore } from "@wirecat/cli-core/store"
+} from "@wirecat/cli-core"
 import { Command } from "commander"
 import { contextOf, notionClientFor, tokenOf } from "../context.js"
 import { IDENTITY } from "../identity.js"
