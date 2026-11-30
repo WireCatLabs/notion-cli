@@ -114,6 +114,10 @@ it("mcp serve offers the shared documents commands by what they read and write",
     expect(await writes("documents list")).toMatchObject({ "documents list": false })
     expect(await writes("documents get")).toMatchObject({ "documents get": false })
     expect(await writes("documents delete")).toMatchObject({ "documents delete": true })
+    const shown = (await mcp.call("notion_tools_search", { query: "show page" })).body as {
+      items: { command: string }[]
+    }
+    expect(shown.items.slice(0, 2).map((item) => item.command)).toContain("documents show")
     const listed = await mcp.call("notion_read", { command: "folders list" })
     expect(listed.body).toMatchObject({ items: [{ id: "notion-workspace" }] })
     expect(JSON.stringify((await mcp.call("notion_read", { command: "tags add" })).body)).toMatch(/notion_write|write/u)

@@ -1022,7 +1022,7 @@ notion memories search <document> <query>
 
 **Returns:** memory — ref, id, kind, text, subject, author, model, confidence, and 13 more; every field: notion commands info memories search
 
-**Example:** `notion personal memories search DOC_ID reviews scope:work`, `notion personal memories search DOC_ID "async reviews"`
+**Example:** `notion personal memories search DOC_ID reviews scope:work`, `notion personal memories search DOC_ID 'reviews OR retros -weekly'`
 
 ### `notion memories extract`
 
