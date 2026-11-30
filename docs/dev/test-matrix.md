@@ -7,7 +7,7 @@ ran it · ⛔ not tested offline, with the reason and where it is checked instea
 Measured from the test run (`coverage/argv.jsonl`), not searched for — see
 [TESTING.md](TESTING.md) for how, and for the states and failures that cut across commands.
 
-**235 ✅ · 246 ⛔ · 0 ❌** — 180 commands, 301 options.
+**235 ✅ · 248 ⛔ · 0 ❌** — 180 commands, 303 options.
 
 | Command | Option | | Note |
 |---|---|---|---|
@@ -162,6 +162,8 @@ Measured from the test run (`coverage/argv.jsonl`), not searched for — see
 | `meetings sync` | `--since-time` | ✅ |  |
 | `meetings sync` | `--lookback-days` | ⛔ | cli-core's shared meetings command, tested in cli-core's src/meetings/cli; notion supplies only the store and the meeting notes source (src/meetings.test.ts) |
 | `meetings sync` | `--rescan` | ⛔ | cli-core's shared meetings command, tested in cli-core's src/meetings/cli; notion supplies only the store and the meeting notes source (src/meetings.test.ts) |
+| `meetings sync` | `--query` | ⛔ | cli-core's shared meetings command, tested in cli-core's src/meetings/cli; notion supplies only the store and the meeting notes source (src/meetings.test.ts) |
+| `meetings sync` | `--meeting` | ⛔ | cli-core's shared meetings command, tested in cli-core's src/meetings/cli; notion supplies only the store and the meeting notes source (src/meetings.test.ts) |
 | `meetings repair` |  | ⛔ | cli-core's shared meetings command, tested in cli-core's src/meetings/cli; notion supplies only the store and the meeting notes source (src/meetings.test.ts) |
 | `meetings repair` | `--yes` | ⛔ | cli-core's shared meetings command, tested in cli-core's src/meetings/cli; notion supplies only the store and the meeting notes source (src/meetings.test.ts) |
 | `events list` |  | ⛔ | cli-core's shared meetings command, tested in cli-core's src/meetings/cli; notion supplies only the store and the meeting notes source (src/meetings.test.ts) |

@@ -37,7 +37,7 @@ const meetingsUntested: [string, string[]][] = [
   ["meetings people", ["", "--cursor", "--limit", "--max-read-bytes", "--scan-limit"]],
   ["meetings repair", ["", "--yes"]],
   ["meetings show", ["--backend"]],
-  ["meetings sync", ["--lookback-days", "--rescan"]],
+  ["meetings sync", ["--lookback-days", "--meeting", "--query", "--rescan"]],
   ["meetings transcript", ["--history"]],
   ["events list", [""]],
 ]
