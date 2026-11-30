@@ -399,6 +399,19 @@ child page is refused with `notion.text-refused`, edits part of the text with `-
 leaves it in Notion's trash. Its temporary profile allows `documents.delete`, so no question stops the run; a check
 that fails half way trashes its page on the way out.
 
+The owner's test target, used by every release's check:
+
+- The page is "WireCat Test",
+  <https://app.notion.com/p/leemour/WireCat-Test-419749c1bddc8049b581e4873f2bff73> (id
+  `419749c1bddc8049b581e4873f2bff73`).
+- The token is the keyring entry `service notion account leemour`, labelled "Leemour notion WireCat Test token". The
+  owner chose it on 2026-11-16; the older entry `notion-cli-live` / `leemour` is not used. The token itself is never
+  written down.
+
+```sh
+NOTION_LIVE_KEYRING_SERVICE=notion NOTION_LIVE_KEYRING_ACCOUNT=leemour bin/notion-live 419749c1bddc8049b581e4873f2bff73
+```
+
 ## Open questions for the owner
 
 - **Mirrors.** The four questions of step 6 are settled by the file mirror engine (above): a page is found by its
