@@ -18,6 +18,7 @@ import {
   refuseOffline,
   renderAnswer,
   resolveAISettings,
+  searchWords,
   writesOwnerFiles,
 } from "@wirecat/cli-core"
 import {
@@ -586,6 +587,9 @@ export const libraryCommands = (): Command[] => {
   documents.addCommand(marksUntrusted(getCommand(), ["markdown"])).addCommand(checkCommand())
   documents.addCommand(createCommand()).addCommand(updateCommand()).addCommand(deleteCommand())
   documents.addCommand(restoreCommand()).addCommand(moveCommand()).addCommand(renameCommand())
+  // A Notion document is a page: an agent asks to "show a page", which the shared help never says.
+  const show = documents.commands.find((one) => one.name() === "show")
+  if (show) searchWords(show, ["page"])
   annotate(documents.command("add"), {
     effects: FETCH,
     mcp: false,
