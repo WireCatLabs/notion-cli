@@ -246,7 +246,7 @@ export const liveReads = (client: Client) => {
   const rows = rowReads(client)
 
   /**
-   * A data source's templates, what `documents create --template` takes by name or id. They are read for a database's
+   * A data source's templates, what `documents create --from-template` takes by name or id. They are read for a database's
    * schema only, so one the token may not list is left out, not a failure of the whole answer.
    */
   const templatesOf = async (dataSource: string): Promise<Template[] | null> => {
