@@ -1,7 +1,7 @@
 import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import type { RunOptions } from "@wirecat/cli-core"
+import { localIso, type RunOptions } from "@wirecat/cli-core"
 import { mcpOverStdio } from "@wirecat/cli-core/testing"
 import { afterEach, expect, it } from "vitest"
 import type { ServiceEnvironment } from "./context.js"
@@ -24,6 +24,7 @@ import { runCli, signedIn } from "./testing/harness.js"
 const PAGE_LINK = `https://www.notion.so/test-space/Test-page-${PAGE_ID.replaceAll("-", "")}?pvs=4`
 const BLOCK = "abababab-0000-4000-8000-000000000011"
 const HIDDEN = "acacacac-0000-4000-8000-000000000012"
+const ZONE = Intl.DateTimeFormat().resolvedOptions().timeZone
 const SIGNED =
   "https://prod-files-secure.s3.us-west-2.amazonaws.com/space/file/test.png?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Signature=wirecatfakesignature"
 
@@ -158,6 +159,7 @@ it("databases list pages by Notion's cursor, one row per data source with its da
       data_source_id: SOURCE_ID,
       title: "Test database 1",
       last_edited_time: "2026-01-03T04:05:00.000Z",
+      last_edited_time_local: localIso("2026-01-03T04:05:00.000Z", ZONE),
     },
     expect.objectContaining({ title: "Test database 2" }),
   ])
@@ -220,7 +222,9 @@ it("databases show gives each data source's id and properties, with select and s
     is_inline: false,
     in_trash: false,
     created_time: "2026-01-02T03:04:00.000Z",
+    created_time_local: localIso("2026-01-02T03:04:00.000Z", ZONE),
     last_edited_time: "2026-01-03T04:05:00.000Z",
+    last_edited_time_local: localIso("2026-01-03T04:05:00.000Z", ZONE),
     data_sources: [
       {
         id: SOURCE_ID,

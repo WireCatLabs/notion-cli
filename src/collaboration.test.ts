@@ -69,7 +69,9 @@ it("comments create starts a discussion, reply answers in it, and list pages thr
       text: "Fake first comment",
       attachments: 0,
       created_time: expect.any(String),
+      created_time_local: expect.any(String),
       last_edited_time: expect.any(String),
+      last_edited_time_local: expect.any(String),
     },
   ])
   expect(first.page.has_more).toBe(true)
