@@ -1,6 +1,9 @@
 ---
 name: notion-cli
-description: Read and change the owner's Notion with notion, the WireCat CLI - a page live as Markdown, edits checked against the text read, new pages and database rows, comments, and a synced local copy with versions and Notion AI meeting notes. Use when a task reads or writes a Notion page or database.
+description: >-
+  The owner's Notion through notion, the WireCat CLI: sync pages, databases and Notion AI meeting notes, read a page
+  live before an edit, edit it checked against the text read, create pages and rows, comment. To find or read what a page says (even when the question names Notion), start with `wcat search all`;
+  notion's own search and reads are the fallback when wcat is not installed.
 metadata:
   openclaw:
     requires:
@@ -25,7 +28,7 @@ yourself: run the command without one and ask the owner which of the listed prof
 
 ## Typical flow: change a page
 
-1. Find it: `wcat search all '<words>'`, or the link the owner gave. A database: `notion <profile> databases list
+1. Find it: `wcat search all '<words>' --compact`, or the link the owner gave. A database: `notion <profile> databases list
    --json`, then `databases show <id> --json` for its properties, options and templates.
 2. Read it live: `notion <profile> documents get <page> --json`. The text is in `item.markdown`; keep `item.sha256`.
 3. Change parts of it: `documents update <page> --payload '[{"old": "<text on the page>", "new": "<new text>"}]'
