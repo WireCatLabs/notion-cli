@@ -3,25 +3,36 @@ notion — Notion pages and databases for you and your agent, read live with you
 Usage: notion <profile> <command> [options]
 Account commands start with your profile, a name you choose; none is ever assumed.
 
-Works with:
-  tg                      Telegram in the same local store: search, review and tasks offline
-  max                     MAX in the same local store: search, review and tasks offline
-  wa                      WhatsApp in the same local store: search, review and tasks offline
-  zm                      Zoom meetings: transcripts and summaries, searchable with your other WireCat data
-  drive                   Google Drive and Docs as local text, searchable with your other WireCat data
-  gcal                    Google Calendar events, searchable with your other WireCat data
-  wcat context <person>   one person across messengers, mail, notes and meetings
-  files                   notes folders, Obsidian vaults, PDF and Word files, searchable with your other WireCat data
-  mail                    IMAP mail in the same local store: search your mailbox offline, next to your other WireCat data
-  b24                     Bitrix24 CRM: deals, leads and pipelines, searchable with your other WireCat data
-  amo                     amoCRM and Kommo: deals, contacts and companies, searchable with your other WireCat data
-  attio                   Attio CRM: deals, people and companies, searchable with your other WireCat data
-  pbx                     Asterisk PBX calls and recordings, searchable with your other WireCat data
-  ydisk                   Yandex Disk folders as local text, searchable with your other WireCat data
-  wordpress               WordPress posts and pages, searchable with your other WireCat data
-  linear                  Linear issues and projects, searchable with your other WireCat data
+What you can do:
+  documents get <page>          one page live, as Markdown, with its sha256
+  documents update <page>       change parts of a page; refused if it changed since read
+  documents create --into <db>  add a database row, its values checked against the database
+  rows list <db> --filter …     a database's rows live, filtered by their values
+  folders add <page>            choose the pages the sync copies
+  sync                          copy what changed, searchable with wcat
+  changes --since 7d            what the syncs added, changed or deleted
+  meetings sync                 Notion AI meeting notes into WireCat's meetings
 
-Next:         notion session list  your profiles and their logged-in accounts
-              notion commands      every command, by section
-              notion help options  output, offline, timeouts, dry run
-For agents:   notion skill show    rules and the discovery loop
+Works with:
+  tg                            Telegram in the same local store: search, review and tasks offline
+  max                           MAX in the same local store: search, review and tasks offline
+  wa                            WhatsApp in the same local store: search, review and tasks offline
+  zm                            Zoom meetings: transcripts and summaries, searchable with your other WireCat data
+  drive                         Google Drive and Docs as local text, searchable with your other WireCat data
+  gcal                          Google Calendar events, searchable with your other WireCat data
+  wcat context <person>         one person across messengers, mail, notes and meetings
+  files                         notes folders, Obsidian vaults, PDF and Word files, searchable with your other WireCat data
+  mail                          IMAP mail in the same local store: search your mailbox offline, next to your other WireCat data
+  b24                           Bitrix24 CRM: deals, leads and pipelines, searchable with your other WireCat data
+  amo                           amoCRM and Kommo: deals, contacts and companies, searchable with your other WireCat data
+  attio                         Attio CRM: deals, people and companies, searchable with your other WireCat data
+  pbx                           Asterisk PBX calls and recordings, searchable with your other WireCat data
+  ydisk                         Yandex Disk folders as local text, searchable with your other WireCat data
+  wordpress                     WordPress posts and pages, searchable with your other WireCat data
+  linear                        Linear issues and projects, searchable with your other WireCat data
+
+Start here:   notion personal session start  (any profile name works)
+              notion session list            your profiles and their logged-in accounts
+Next:         notion commands                every command, by section
+              notion help options            output, offline, timeouts, dry run
+For agents:   notion skill show              rules and the discovery loop

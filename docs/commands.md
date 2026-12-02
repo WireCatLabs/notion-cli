@@ -1405,7 +1405,7 @@ notion databases list [query] [options]
 
 ### `notion databases show`
 
-show one database live from Notion: its title, where it sits, and each of its data sources with its id, its properties with the options of each select and status, and its templates, which documents create --template takes. A query of the database names a data source id
+show one database live from Notion: its title, where it sits, and each of its data sources with its id, its properties with the options of each select and status, and its templates, which documents create --from-template takes. A query of the database names a data source id
 
 ```sh
 notion databases show <database>
@@ -2883,8 +2883,12 @@ the instructions an agent is given for this tool
 print SKILL.md — `notion skill install` puts it where Claude Code, Codex, Gemini CLI and OpenClaw look for it, and where Hermes does on request; --for prints the copy already there
 
 ```sh
-notion skill show [options]
+notion skill show [name] [options]
 ```
+
+| Argument | | What it is |
+|---|---|---|
+| `name` | optional | a part of this skill, or a skill shipped for a task: sync, pages. |
 
 | Option | What it does |
 |---|---|

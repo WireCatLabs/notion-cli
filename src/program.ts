@@ -7,6 +7,7 @@ import {
   commandsCommand,
   configCommand,
   createProgram as createSharedProgram,
+  type FirstScreen,
   outputFor,
   ProfileTokenStore,
   type ProgramDefinition,
@@ -86,8 +87,23 @@ const mcpCommand = () =>
       new ProfileTokenStore({ app: IDENTITY, env, ...(keyring ? { keyring } : {}) }).signedIn(profile),
   })
 
+const FIRST_SCREEN: FirstScreen = {
+  can: [
+    { command: "documents get <page>", does: "one page live, as Markdown, with its sha256" },
+    { command: "documents update <page>", does: "change parts of a page; refused if it changed since read" },
+    { command: "documents create --into <db>", does: "add a database row, its values checked against the database" },
+    { command: "rows list <db> --filter …", does: "a database's rows live, filtered by their values" },
+    { command: "folders add <page>", does: "choose the pages the sync copies" },
+    { command: "sync", does: "copy what changed, searchable with wcat" },
+    { command: "changes --since 7d", does: "what the syncs added, changed or deleted" },
+    { command: "meetings sync", does: "Notion AI meeting notes into WireCat's meetings" },
+  ],
+  start: "notion personal session start",
+}
+
 export const definition = (): ProgramDefinition => ({
   app: IDENTITY,
+  firstScreen: FIRST_SCREEN,
   // The whole object: cli-core refuses a command by its key only when it gets the permission table too.
   configuration,
   commands: () => [
