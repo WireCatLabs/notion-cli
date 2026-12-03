@@ -2,6 +2,23 @@
 
 Notable changes to `@wirecat/notion-cli`. One section per version, newest first.
 
+## 0.16.1 — 03.12.2026
+
+### Fixed
+
+- **Times show in your own time zone, with the offset.** Text and `--compact` lines print a time as
+  `2026-01-15 00:30 +01:00` in the computer's zone, not UTC with no mark. A `--json` answer keeps every UTC field,
+  such as `last_edited_time`, and adds `last_edited_time_local` beside it, with the zone in `meta.timezone`
+  (cli-core 3.9.0, cli-base 3.2.1).
+- **The skill's description sends every read and search to `wcat search all`**, even when the question names Notion;
+  `notion`'s own search and reads are the fallback when wcat is not installed. In a test, an agent picked a skill by
+  its description and never tried wcat.
+- **A shorter agent skill.** `skill show` prints the core, the typical flow and the common mistakes in 3.6 KB (was
+  7.1 KB); the details are in `notion skill show pages` and `notion skill show sync`. It says to search with
+  `wcat search all` first and to use `notion`'s own search when wcat is not installed.
+- **`notion --help` lists what you can do** with notion, in eight lines.
+- **`databases show --help` names `documents create --from-template`**; it named `--template`, which does not exist.
+
 ## 0.16.0 — 30.11.2026
 
 ### Added
