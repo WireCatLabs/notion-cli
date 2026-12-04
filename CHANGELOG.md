@@ -2,6 +2,14 @@
 
 Notable changes to `@wirecat/notion-cli`. One section per version, newest first.
 
+## 0.16.2 — 04.12.2026
+
+### Fixed
+
+- **Built on @wirecat/cli-core 3.12.0 and @wirecat/cli-base 3.2.5** (were 3.9.0 and 3.2.4). A sync run by WireCat
+  Desktop shows its progress there, and this CLI reads the store after the newest WireCat tools have moved it to
+  version 89, so it keeps working beside them.
+
 ## 0.16.1 — 03.12.2026
 
 ### Fixed
