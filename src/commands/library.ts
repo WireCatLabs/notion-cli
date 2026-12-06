@@ -408,8 +408,14 @@ export const libraryCommands = (): Command[] => {
                 ...(deadline ? { deadline } : {}),
               })
               if (!embed) return synced
-              const { embedNotes } = await import("@wirecat/cli-core")
-              return { ...synced, embeddings: await embedNotes(store, { maxChunks: 600, env: env(), command: CLI }) }
+              const { embedSyncedDocuments } = await import("@wirecat/cli-core/documents")
+              const embeddings = await embedSyncedDocuments(store, {
+                env: env(),
+                command: CLI,
+                deadline,
+                signal: context().environment.signal,
+              })
+              return { ...synced, embeddings }
             }),
           )
         })
