@@ -43,8 +43,8 @@ notion personal documents get https://www.notion.so/Roadmap-0123456789abcdef0123
 ```
 
 `search` finds the words in any of their forms, and `--exact` matches them as typed. When a text model is already
-downloaded on your computer, `notion personal sync --embed` also indexes the new text, so search finds a page by its
-meaning too. `documents show` reads a
+downloaded on your computer, every `notion personal sync` also indexes the new text until its time limit, so search
+finds a page by its meaning too; without one, the sync names the download. `documents show` reads a
 page from the copy, and `documents get` reads it live.
 
 ## Comments
