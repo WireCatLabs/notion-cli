@@ -108,9 +108,9 @@ it("mcp serve offers the shared documents commands by what they read and write",
       }
       return Object.fromEntries(found.items.map((item) => [item.command, item.writes]))
     }
-    expect(await writes("tags")).toMatchObject({ "tags add": true, "tags list": false })
+    expect(await writes("tags")).toMatchObject({ "tags add": false, "tags list": false })
     expect(await writes("sync")).toMatchObject({ sync: false, "mirrors sync": true })
-    expect(await writes("folders")).toMatchObject({ "folders add": true, "folders browse": false })
+    expect(await writes("folders")).toMatchObject({ "folders add": false, "folders browse": false })
     expect(await writes("documents list")).toMatchObject({ "documents list": false })
     expect(await writes("documents get")).toMatchObject({ "documents get": false })
     expect(await writes("documents delete")).toMatchObject({ "documents delete": true })
@@ -120,7 +120,9 @@ it("mcp serve offers the shared documents commands by what they read and write",
     expect(shown.items.slice(0, 2).map((item) => item.command)).toContain("documents show")
     const listed = await mcp.call("notion_read", { command: "folders list" })
     expect(listed.body).toMatchObject({ items: [{ id: "notion-workspace" }] })
-    expect(JSON.stringify((await mcp.call("notion_read", { command: "tags add" })).body)).toMatch(/notion_write|write/u)
+    expect(JSON.stringify((await mcp.call("notion_write", { command: "tags add" })).body)).toContain(
+      "call it with notion_read",
+    )
   } finally {
     expect(await mcp.close()).toBe(0)
   }
