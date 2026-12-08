@@ -2,6 +2,15 @@
 
 Notable changes to `@wirecat/notion-cli`. One section per version, newest first.
 
+## 0.17.0 — 08.12.2026
+
+### Changed — may break callers
+
+- **A `readonly` level stops only a change in Notion, and an agent runs local work through `notion_read`.**
+  `tags add|remove`, `folders add` and the other commands that change only this computer run under a `readonly` level,
+  and over MCP through `notion_read`; `notion_write` refuses them and names `notion_read`. Page writes, deletes and
+  `mirrors sync` stay writes, and `WCNOTION_READ_ONLY` still refuses every local change. From cli-core 3.18.0.
+
 ## 0.16.4 — 08.12.2026
 
 ### Fixed
