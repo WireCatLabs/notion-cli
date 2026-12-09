@@ -2,6 +2,16 @@
 
 Notable changes to `@wirecat/notion-cli`. One section per version, newest first.
 
+## 0.17.1 — 09.12.2026
+
+### Fixed
+
+- **`serve` no longer keeps one CPU core busy.** Its upkeep rescanned every source's words for typo correction again
+  and again on a large store; it now resumes where it stopped. Built on @wirecat/cli-core 3.19.2 (was 3.19.0).
+- **An MCP call answers as the same command in a terminal** (cli-core 3.19.0): the same refusals with the owner's fix
+  line, MCP field names in errors, option defaults in the tool schemas, and a command kept off MCP says that the owner
+  runs it in a terminal.
+
 ## 0.17.0 — 08.12.2026
 
 ### Changed — may break callers
