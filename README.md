@@ -69,7 +69,7 @@ In [WireCat Desktop](https://wirecat.dev/en/download), add Notion from the tool 
 asks. Or in a terminal:
 
 ```sh
-npm install -g @wirecat/notion-cli
+pnpm add -g @wirecat/notion-cli   # or: npm install -g @wirecat/notion-cli
 notion skill install                 # the agent skill, for Claude Code, Codex, Gemini CLI and OpenClaw
 notion personal session start        # paste your Notion token
 notion personal sync                 # copy the pages and databases the token sees
