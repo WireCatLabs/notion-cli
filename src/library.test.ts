@@ -801,6 +801,42 @@ describe("the knowledge layer and the catalog over the local copy", () => {
         })),
       )
 
+    it("catalog search person: finds a page by its author and editor, also after catalog import", async () => {
+      const { run } = authored()
+      await run(["sync"])
+      const found = async (query: string) =>
+        ((await run(["catalog", "search", query])).json() as { items: { id: string }[] }).items.map((one) => one.id)
+      const check = async () => {
+        expect(await found("person:ada@example.invalid")).toContain(ROADMAP)
+        expect(await found('person:"Bob Fake"')).toContain(ROADMAP)
+        expect(await found(`person:${AUTHOR}`)).toContain(ROADMAP)
+        expect(await found("person:nobody@example.invalid")).toEqual([])
+      }
+      await check()
+      // Roadmap has pages under it, so the import files it from the listing, which names no one.
+      expect((await run(["catalog", "import"])).code).toBe(0)
+      await check()
+      expect((await run(["sync"])).code).toBe(0)
+      await check()
+    })
+
+    it("catalog search person: never finds a page by a bot that edited it, also after catalog import", async () => {
+      const notion = workspace()
+      const BOT = id(93)
+      notion.edit(ROADMAP, { editedBy: BOT })
+      notion.addUser({ id: AUTHOR, name: "Ada Fake", email: "ada@example.invalid" })
+      notion.addUser({ id: BOT, name: "Some Integration", type: "bot" })
+      notion.userAccess = "emails"
+      const { run } = cli(notion)
+      await run(["sync"])
+      const found = async (query: string) =>
+        ((await run(["catalog", "search", query])).json() as { items: { id: string }[] }).items.map((one) => one.id)
+      expect(await found(`person:${BOT}`)).toEqual([])
+      expect((await run(["catalog", "import"])).code).toBe(0)
+      expect(await found(`person:${BOT}`)).toEqual([])
+      expect(await found("person:ada@example.invalid")).toContain(ROADMAP)
+    })
+
     it("identities list names the author and editor Notion gives, each asked once a run", async () => {
       const { run, http } = authored()
       await run(["sync"])

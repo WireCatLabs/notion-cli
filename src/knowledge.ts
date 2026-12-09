@@ -1,5 +1,5 @@
 import { CliError } from "@wirecat/cli-base"
-import type { LinkInput, MessageStore } from "@wirecat/cli-core"
+import type { CatalogInput, LinkInput, MessageStore } from "@wirecat/cli-core"
 import {
   type DocumentKnowledgePort,
   documentIngestion,
@@ -13,9 +13,13 @@ import type { NotionFile, NotionIdentity } from "./sync/source.js"
 const external = (id: string) => `${id}.md`
 const PROVENANCE = "notion:pages.retrieve"
 
+type Actors = NonNullable<CatalogInput["actors"]>
+
 // Named: the inferred type reaches store types no cli-core entry point exports.
-export const ingestionOf = (store: MessageStore): ReturnType<typeof documentIngestion<NotionFile>> =>
-  documentIngestion<NotionFile>(store, {
+export const ingestionOf = (store: MessageStore): ReturnType<typeof documentIngestion<NotionFile>> => {
+  // The catalog entry a listing replaces, by page: its authors' names and addresses, which only a page's read gives.
+  const before = new Map<string, Actors>()
+  const ingestion = documentIngestion<NotionFile>(store, {
     provider: PROVIDER.name,
     command: PROVIDER.command,
     externalId: external,
@@ -30,6 +34,7 @@ export const ingestionOf = (store: MessageStore): ReturnType<typeof documentInge
       ...(file.createdAt ? { createdAt: file.createdAt } : {}),
       ...(file.modifiedAt ? { modifiedAt: file.modifiedAt } : {}),
       metadata: { notion_kind: file.providerMetadata.kind },
+      actors: actorsOf(file, before.get(file.id) ?? []),
     }),
     // A catalog entry comes from the sync's listing, which names no authors; only a page's read does.
     observed: async (principal, file, documentId) => {
@@ -52,6 +57,27 @@ export const ingestionOf = (store: MessageStore): ReturnType<typeof documentInge
       ...(metadata.providerMetadata.missingBlocks ? { missingBlocks: metadata.providerMetadata.missingBlocks } : {}),
     }),
   })
+  return {
+    ...ingestion,
+    catalog: {
+      ...ingestion.catalog,
+      import: async (principal, files) => {
+        try {
+          for (const file of files) {
+            const { people, createdBy, lastEditedBy } = file.providerMetadata
+            if (people || !(createdBy || lastEditedBy)) continue
+            const actors = (await ingestion.catalog.get(principal, file.id))?.actors
+            if (actors?.length) before.set(file.id, actors)
+          }
+          return await ingestion.catalog.import(principal, files)
+        } finally {
+          // A page's save builds its entry from its read alone.
+          before.clear()
+        }
+      },
+    },
+  }
+}
 
 /** Notion's creator and last editor, in the shared roles; people properties are row data, not authorship. */
 const ROLES: Record<string, "owner" | "last-editor"> = { author: "owner", editor: "last-editor" }
@@ -62,6 +88,25 @@ const contributors = (frontMatter: unknown) =>
     // A page this tool wrote names the connection's own bot as its editor; a bot is no one to know.
     return role && !person.bot ? [{ ...person, role }] : []
   })
+
+/**
+ * Who the catalog's `person:` finds a page by: its creator and last editor. Only a read names them and tells a bot
+ * from a person; a listing gives bare Notion ids, so from a listing only the people an earlier read named are kept,
+ * while their ids still match.
+ */
+const actorsOf = (file: NotionFile, known: Actors): Actors => {
+  const { people, createdBy, lastEditedBy } = file.providerMetadata
+  if (people)
+    return contributors({ people }).map(({ id, name, email, role }) => ({
+      id,
+      ...(name ? { name } : {}),
+      ...(email ? { email } : {}),
+      role,
+    }))
+  return known.filter(
+    (one) => (one.role === "owner" && one.id === createdBy) || (one.role === "last-editor" && one.id === lastEditedBy),
+  )
+}
 
 interface PageAuthors {
   pageId: string
