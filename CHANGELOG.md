@@ -2,6 +2,26 @@
 
 Notable changes to `@wirecat/notion-cli`. One section per version, newest first.
 
+## 0.18.0 — 09.12.2026
+
+### Changed — may break callers
+
+- **`mcp add` installs a profile that may write without `--allow-writes`** (cli-core 3.20). It says on stderr how many
+  tools may write and how to turn writes off. `--allow-writes` is still accepted and does nothing.
+
+### Fixed
+
+- **Fewer "database is locked" waits in a store shared with other WireCat tools** (cli-core 3.20.3 and 3.20.4). Store
+  writes hold the write lock for less time, and on a slow disk the write-ahead log is synced outside the lock.
+- Built on @wirecat/cli-core 3.20.4 and @wirecat/cli-base 3.5.0 (were 3.19.2 and 3.3.2).
+- **A `readonly` profile refuses `account remove --delete-data`**, which deletes the account's data from this
+  computer. `--keep-data` runs as before.
+- **The sign-in steps ask for a connection that can write.** `notion` reads and writes by default, but the steps for
+  an internal connection advised read capabilities only, so an agent could not change a page the tool allowed it to.
+  They now ask for Read content, Update content and Insert content, plus the comment capabilities, and say how to keep
+  the tool read only: `notion config set writes off`, Desktop's "Allow changes" switch, or a connection with only the
+  read capabilities. Desktop's sign-in text says the same.
+
 ## 0.17.1 — 09.12.2026
 
 ### Fixed
