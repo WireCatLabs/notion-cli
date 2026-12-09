@@ -2,6 +2,17 @@
 
 Notable changes to `@wirecat/notion-cli`. One section per version, newest first.
 
+## 0.18.1 — 09.12.2026
+
+### Fixed
+
+- **`catalog search person:` finds a page by its creator or last editor.** The catalog got no people from Notion, so
+  a `person:` search found nothing, though `documents list person:` did. Once a sync has read a page, its catalog
+  entry names the creator and last editor by Notion id, and by name and email where the connection may read them.
+  A bot is left out when the connection may read users; without that, Notion does not say who is a bot. A page with
+  pages under it keeps those names when a later sync or `catalog import` files it from the listing again. People
+  properties of a database row (Owner, Assignee) are still row data, not authors.
+
 ## 0.18.0 — 09.12.2026
 
 ### Changed — may break callers
