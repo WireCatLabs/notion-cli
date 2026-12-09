@@ -28,8 +28,10 @@ export const DESKTOP: ManifestIdentity = {
   syncs: "Notion pages and database rows",
   mcpPort: 8762,
   signIn: {
-    gives: "Lets your agent read the Notion pages and databases your token can see.",
-    asks: "A Notion personal access token, or the token of an internal connection you made in Notion.",
+    gives: "Lets your agent read and change the Notion pages and databases your token can see.",
+    asks:
+      "A Notion personal access token, or the token of an internal connection you made in Notion with Read, Update " +
+      "and Insert content turned on.",
     methods: [
       {
         id: "token",
