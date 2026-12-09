@@ -101,8 +101,8 @@ Ask in plain words. The agent picks the commands.
 - **Claude Desktop, Cursor** and other MCP apps connect to the Notion MCP server, `notion personal mcp serve`.
 
 ```sh
-notion personal mcp add claude-code --allow-writes   # or: codex
-notion personal mcp config                           # the entry for Claude Desktop, Cursor and others
+notion personal mcp add claude-code   # or: codex
+notion personal mcp config            # the entry for Claude Desktop, Cursor and others
 ```
 
 More: [using notion](https://github.com/WireCatLabs/notion-cli/blob/main/docs/usage.md)
