@@ -80,8 +80,9 @@ notion personal search "pricing page"
 account, and none is ever assumed.
 
 **The token.** A [personal access token](https://developers.notion.com/guides/connections-and-tokens/personal-access-tokens)
-acts with your own rights. An internal connection's token sees only the pages you share with that connection.
-`session start` asks for it without showing it, checks it with Notion and keeps it in the system keyring.
+acts with your own rights. An internal connection's token sees only the pages you share with that connection. Give
+the connection Read content, Update content and Insert content, since `notion` reads and writes by default. To keep
+it read only, run `notion config set writes off`. `session start` asks for it without showing it, checks it with Notion and keeps it in the system keyring.
 
 You need Node.js 22.16 or a later 22.x, or Node.js 24 or later. `notion doctor` needs no network and shows what is set
 up.

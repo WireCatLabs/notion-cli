@@ -61,10 +61,14 @@ few pages and nothing else. Only a workspace owner can make one
 
 1. Open the [developer portal](https://app.notion.com/developers/connections) and click **New connection**.
 2. Name it, choose **API token** under **Authentication method**, and click **Create connection**.
-3. On the **Configuration** tab, copy the **API token**. Turn on reading content, and "Read user information
-   including email addresses" ([Notion's capabilities](https://developers.notion.com/reference/capabilities)). Without
-   the user information, sync keeps a page's author by Notion id only and cannot match them to the people you know by
-   email. Turn on updating and inserting content too if your agent may write to Notion.
+3. On the **Configuration** tab, copy the **API token**. Turn on **Read content**, **Update content** and
+   **Insert content**, **Read comments** and **Insert comments**, and "Read user information including email
+   addresses" ([Notion's capabilities](https://developers.notion.com/reference/capabilities)). `notion` reads and
+   writes by default, and these let it do both. Without the user information, sync keeps a page's author by Notion id
+   only and cannot match them to the people you know by email.
+
+   To keep `notion` read only, run `notion config set writes off`, or in WireCat Desktop turn off "Allow changes".
+   A connection with only the read capabilities works too: Notion then refuses every change.
 4. Share the pages: on each top page in Notion, open the **•••** menu, choose **Connections**, then
    **+ Add connection**, and pick your connection. Its child pages come with it.
 
