@@ -1,9 +1,33 @@
 import { isCliError } from "@wirecat/cli-base"
 import { isItemError } from "../notion/errors.js"
 import type { NotionPage, NotionReads, NotionUser, NotionUserDetail } from "../notion/reads.js"
-import type { NotionIdentity, SyncWarning, UserAccess } from "./files.js"
+import type { NotionIdentity, NotionMetadata, SyncWarning, UserAccess } from "./files.js"
 
 const CAPABILITY = "give the connection the capability to read user information including email addresses"
+const NAMED = "authors, editors and people in people properties"
+
+/**
+ * The users a page's people properties name, each with `property:<name>` for its role. A people property may name a
+ * group too, which is no one (https://developers.notion.com/reference/page-property-values#people).
+ */
+export const propertyUsers = (page: Pick<NotionPage, "properties">): { user: NotionUser; role: string }[] =>
+  Object.entries(page.properties).flatMap(([name, value]) =>
+    value.type === "people"
+      ? value.people.filter((user) => user.object === "user").map((user) => ({ user, role: `property:${name}` }))
+      : [],
+  )
+
+/** Who a listed page names, by Notion id alone: its creator, last editor and its people properties' people. */
+export const listedPeople = (
+  page: Pick<NotionPage, "created_by" | "last_edited_by" | "properties">,
+): Pick<NotionMetadata, "createdBy" | "lastEditedBy" | "propertyPeople"> => {
+  const propertyPeople = propertyUsers(page).map(({ user, role }) => ({ id: user.id, role }))
+  return {
+    ...(page.created_by ? { createdBy: page.created_by.id } : {}),
+    ...(page.last_edited_by ? { lastEditedBy: page.last_edited_by.id } : {}),
+    ...(propertyPeople.length ? { propertyPeople } : {}),
+  }
+}
 
 /**
  * A page's creator and last editor with their names and email addresses, as `GET /v1/users/{id}` gives them, and the
@@ -25,13 +49,13 @@ export const pagePeople = (
       warn({
         code: "permission_error",
         reason: "notion.no-user-information",
-        message: `authors and editors are kept by Notion id only: ${CAPABILITY}`,
+        message: `${NAMED} are kept by Notion id only: ${CAPABILITY}`,
       })
     else if (found === "names")
       warn({
         code: "permission_error",
         reason: "notion.no-user-email",
-        message: `authors and editors are kept without email addresses, so they are not matched to people: ${CAPABILITY}`,
+        message: `${NAMED} are kept without email addresses, so they are not matched to people: ${CAPABILITY}`,
       })
   }
   const userOf = (id: string) => {
@@ -73,8 +97,7 @@ export const pagePeople = (
     }
     add(page.created_by, "author", page.created_by && (await userOf(page.created_by.id)))
     add(page.last_edited_by, "editor", page.last_edited_by && (await userOf(page.last_edited_by.id)))
-    for (const [name, value] of Object.entries(page.properties))
-      if (value.type === "people") for (const user of value.people) add(user, `property:${name}`)
+    for (const { user, role } of propertyUsers(page)) add(user, role, (await userOf(user.id)) ?? user)
     return [...found.values()]
   }
   // A read that asked about no one (no author, or every author gone) learned all there was to learn.

@@ -27,7 +27,7 @@ export type NotionKind = "workspace" | "page" | "row" | "database"
 export interface NotionIdentity {
   id: string
   name?: string
-  /** Only for an author or editor, and only when the connection may read email addresses. */
+  /** Only when the connection may read email addresses. */
   email?: string
   bot?: boolean
   /** `author`, `editor`, or `property:<name>` for a people property. */
@@ -47,6 +47,8 @@ export interface NotionMetadata {
   dataSources?: { id: string; name: string }[]
   createdBy?: string
   lastEditedBy?: string
+  /** Who the page's people properties name, by Notion id alone, as a listing gives them. */
+  propertyPeople?: { id: string; role: string }[]
   /** Set by `content()` only. */
   frontMatter?: Record<string, FrontMatterValue>
   people?: NotionIdentity[]

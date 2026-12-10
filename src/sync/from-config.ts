@@ -29,9 +29,11 @@ export const notionSourceFromConfig = (call: ServiceApiCall, options: NotionConf
       // now is read again too, so its people are linked once the owner grants email addresses, and so is one read
       // before the sync kept comments.
       reread: (saved) => {
-        const { kind, authors, comments } = saved.metadata.providerMetadata
+        const { kind, authors, comments, people, propertyPeople } = saved.metadata.providerMetadata
         if (kind !== "page" && kind !== "row") return false
         if (base.reread?.(saved) || comments === undefined) return true
+        // A row read before people properties' people were linked has them as text only; one read links them.
+        if (!propertyPeople && people?.some((person) => person.role.startsWith("property:"))) return true
         const access = options.access?.()
         return authors !== undefined && access !== undefined && ACCESS_RANK[authors] < ACCESS_RANK[access]
       },
