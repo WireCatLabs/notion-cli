@@ -39,7 +39,7 @@ import {
 } from "./files.js"
 import { frontMatter, frontMatterLines, titleOf } from "./front-matter.js"
 import { pageText } from "./markdown.js"
-import { pagePeople } from "./users.js"
+import { listedPeople, pagePeople } from "./users.js"
 
 export {
   isNotionDocument,
@@ -193,8 +193,7 @@ export const notionSource = (
       providerMetadata: {
         kind: row ? "row" : "page",
         parent: { type: page.parent.type, id: parentId(page.parent) },
-        ...(page.created_by ? { createdBy: page.created_by.id } : {}),
-        ...(page.last_edited_by ? { lastEditedBy: page.last_edited_by.id } : {}),
+        ...listedPeople(page),
       },
     })
   }

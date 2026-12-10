@@ -60,7 +60,8 @@ const userInformation = (env: NodeJS.ProcessEnv) => {
     notes: short.map(
       ([profile, access]) =>
         `profile ${profile}: the Notion connection reads ${access === "none" ? "no user information" : "user names without email addresses"}, ` +
-        'so page authors and editors are not matched to people; turn on "Read user information including email ' +
+        "so page authors, editors and people in people properties are not matched to people; " +
+        'turn on "Read user information including email ' +
         "addresses\" in the connection's capabilities, then sync",
     ),
   }

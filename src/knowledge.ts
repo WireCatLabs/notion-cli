@@ -64,8 +64,8 @@ export const ingestionOf = (store: MessageStore): ReturnType<typeof documentInge
       import: async (principal, files) => {
         try {
           for (const file of files) {
-            const { people, createdBy, lastEditedBy } = file.providerMetadata
-            if (people || !(createdBy || lastEditedBy)) continue
+            const { people, createdBy, lastEditedBy, propertyPeople } = file.providerMetadata
+            if (people || !(createdBy || lastEditedBy || propertyPeople?.length)) continue
             const actors = (await ingestion.catalog.get(principal, file.id))?.actors
             if (actors?.length) before.set(file.id, actors)
           }
@@ -79,32 +79,49 @@ export const ingestionOf = (store: MessageStore): ReturnType<typeof documentInge
   }
 }
 
-/** Notion's creator and last editor, in the shared roles; people properties are row data, not authorship. */
+/** Notion's creator and last editor, in the shared roles the documents contract lists. */
 const ROLES: Record<string, "owner" | "last-editor"> = { author: "owner", editor: "last-editor" }
+const PROPERTY = "property:"
 
-const contributors = (frontMatter: unknown) =>
+/** Everyone a page names who is a person: its creator and last editor, and its people properties' `property:<name>`. */
+const named = (frontMatter: unknown) =>
   ((frontMatter as { people?: NotionIdentity[] } | null)?.people ?? []).flatMap((person) => {
-    const role = ROLES[person.role]
+    const role = ROLES[person.role] ?? (person.role.startsWith(PROPERTY) ? person.role : undefined)
     // A page this tool wrote names the connection's own bot as its editor; a bot is no one to know.
     return role && !person.bot ? [{ ...person, role }] : []
   })
 
+/** The creator and last editor alone: `documents people` answers in the contract's roles only. */
+const contributors = (frontMatter: unknown) =>
+  named(frontMatter).flatMap((person) =>
+    person.role === "owner" || person.role === "last-editor" ? [{ ...person, role: person.role }] : [],
+  )
+
+const MOST_ACTORS = 100
+
 /**
- * Who the catalog's `person:` finds a page by: its creator and last editor. Only a read names them and tells a bot
- * from a person; a listing gives bare Notion ids, so from a listing only the people an earlier read named are kept,
- * while their ids still match.
+ * Who the catalog's `person:` finds a page by: its creator, last editor and the people its people properties name.
+ * Only a read names them and tells a bot from a person; a listing gives bare Notion ids, so from a listing only the
+ * people an earlier read named are kept, while their ids and roles still match. A page listed under a page has no
+ * people properties, so none are kept for it.
  */
 const actorsOf = (file: NotionFile, known: Actors): Actors => {
-  const { people, createdBy, lastEditedBy } = file.providerMetadata
-  if (people)
-    return contributors({ people }).map(({ id, name, email, role }) => ({
+  const { people, createdBy, lastEditedBy, propertyPeople } = file.providerMetadata
+  if (people) {
+    const unique = new Map(named({ people }).map((person) => [`${person.role} ${person.id}`, person]))
+    // cli-core refuses an entry with more actors, and with it the whole import batch.
+    return [...unique.values()].slice(0, MOST_ACTORS).map(({ id, name, email, role }) => ({
       id,
       ...(name ? { name } : {}),
       ...(email ? { email } : {}),
       role,
     }))
+  }
   return known.filter(
-    (one) => (one.role === "owner" && one.id === createdBy) || (one.role === "last-editor" && one.id === lastEditedBy),
+    (one) =>
+      (one.role === "owner" && one.id === createdBy) ||
+      (one.role === "last-editor" && one.id === lastEditedBy) ||
+      Boolean(propertyPeople?.some((user) => user.role === one.role && user.id === one.id)),
   )
 }
 
@@ -115,9 +132,10 @@ interface PageAuthors {
 }
 
 /**
- * Saves a page's creator and last editor as Notion identities, merged by exact email with the person who has it, and
- * links the page to their people. Without `register` it only points the links at whoever the identities belong to now;
- * `"all"` saves an identity known by its id alone too, for the owner to link by hand.
+ * Saves a page's creator, last editor and people properties' people as Notion identities, merged by exact email with
+ * the person who has it, and links the page to their people, one link per role. Without `register` it only points the
+ * links at whoever the identities belong to now; `"all"` saves an identity known by its id alone too, for the owner to
+ * link by hand.
  */
 const saveContributors = async (
   store: MessageStore,
@@ -126,13 +144,15 @@ const saveContributors = async (
   documentId: string,
   register: boolean | "all" = true,
 ) => {
-  const found = contributors(page)
+  const found = named(page)
   const key = { provider: PROVIDER.name, account: principal }
   // A Notion id alone would make a person with no name or address in every tool's store.
   const known = register === "all" ? found : register ? found.filter((person) => person.name || person.email) : []
   if (known.length) {
     await store.accounts.saveAccount(key, { name: "Notion" })
-    const unique = new Map(known.map((person) => [person.id, person]))
+    // One user in two roles: a copy read before property users were looked up has them by id and name only.
+    const unique = new Map<string, (typeof known)[number]>()
+    for (const person of known) unique.set(person.id, { ...person, ...unique.get(person.id) })
     await store.people.savePeople(
       key,
       [...unique.values()].map((person) => ({
@@ -168,7 +188,7 @@ const refreshLinks = async (store: MessageStore, remoteId: string) => {
       const page = await store.notes.notes({ folderId: folder.id, source: "file", limit: PAGE, offset })
       for (const note of page.items) {
         const data = note.frontMatter as (PageAuthors & { source?: string }) | null
-        if (data?.source !== PROVIDER.name || !contributors(data).some((person) => person.id === remoteId)) continue
+        if (data?.source !== PROVIDER.name || !named(data).some((person) => person.id === remoteId)) continue
         await saveContributors(store, folder.account.account, data, note.id, false)
       }
       if (!page.hasMore) break
@@ -217,7 +237,8 @@ export const knowledgeOf = (store: MessageStore, principal: string): DocumentKno
     },
     linkPerson: async (account, ref, remoteId, personRef) => {
       const note = await shared.document(account, ref)
-      if (!contributors(note.frontMatter).some((person) => person.id === remoteId))
+      // A people property's user is seen on the page too, though `documents people` lists only the contract's roles.
+      if (!named(note.frontMatter).some((person) => person.id === remoteId))
         throw new CliError("not_found", "this Notion user was not seen on the document", {
           reason: "identity.not-seen",
         })

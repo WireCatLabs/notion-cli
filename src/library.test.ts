@@ -8,10 +8,12 @@ import { documentCommandsContract } from "@wirecat/cli-core/testing"
 import { describe, expect, it } from "vitest"
 import { NOTION_WORDS } from "./commands/library.js"
 import { IDENTITY } from "./identity.js"
+import { ingestionOf } from "./knowledge.js"
 import { openStore } from "./library.js"
 import type { NotionParent } from "./notion/reads.js"
 import { createProgram } from "./program.js"
-import { passUnderWay, WORKSPACE_ROOT } from "./sync/source.js"
+import type { NotionMetadata } from "./sync/files.js"
+import { type NotionFile, passUnderWay, WORKSPACE_ROOT } from "./sync/source.js"
 import { FAKE_TOKEN, fakeNotion } from "./testing/fake-notion.js"
 import { FakeNotion } from "./testing/fake-notion-reads.js"
 import { runCli, signedIn } from "./testing/harness.js"
@@ -942,6 +944,191 @@ describe("the knowledge layer and the catalog over the local copy", () => {
       expect(await pagesOf(env, uid)).toEqual([expect.objectContaining({ role: "owner" })])
       const doctor = await runCli(["doctor", "--json"], { notion: http, keyring: signedIn(), env })
       expect(doctor.json()).toMatchObject({ item: { user_information: { personal: "none" } } })
+    })
+
+    describe("people a database row's people properties name", () => {
+      const OWNER = id(94)
+      const REVIEWER = id(95)
+      const BOT = id(96)
+      const CREATOR = id(97)
+      const user = (userId: string) => ({ object: "user" as const, id: userId })
+      const assigned = (access: "none" | "names" | "emails" = "emails", owners = [OWNER]) => {
+        const notion = workspace()
+        notion.edit(ROW, {
+          createdBy: CREATOR,
+          properties: {
+            Status: { type: "status", status: { name: "Done" } },
+            Owner: { type: "people", people: owners.map(user) },
+            Reviewer: { type: "people", people: [user(REVIEWER)] },
+          },
+        })
+        notion.addUser({ id: CREATOR, name: "Cid Synthetic", email: "cid.synthetic@example.test" })
+        notion.addUser({ id: OWNER, name: "Ada Synthetic", email: "ada.synthetic@example.test" })
+        notion.addUser({ id: REVIEWER, name: "Bea Synthetic", email: "bea.synthetic@example.test" })
+        notion.addUser({ id: BOT, name: "Some Integration", type: "bot" })
+        notion.userAccess = access
+        return cli(notion)
+      }
+      const searcher = (run: ReturnType<typeof cli>["run"]) => async (query: string) =>
+        ((await run(["catalog", "search", query])).json() as { items: { id: string }[] }).items.map((one) => one.id)
+
+      it("links the row to the person who has its Owner's email address, under the property's role", async () => {
+        const { run, env } = assigned()
+        const uid = await personWithEmail(env, "ada.synthetic@example.test")
+        await run(["sync"])
+        expect(await pagesOf(env, uid)).toEqual([
+          { role: "property:Owner", provenance: "notion:pages.retrieve", from: expect.any(String) },
+        ])
+        const reviewer = await withPeople(env, (store) => store.people.personOf({ provider: "notion", id: REVIEWER }))
+        expect(reviewer?.uid).toEqual(expect.any(String))
+        expect(await pagesOf(env, reviewer?.uid as string)).toEqual([
+          expect.objectContaining({ role: "property:Reviewer" }),
+        ])
+      })
+
+      it("catalog search person: finds a row by its Owner, also after catalog import and another sync", async () => {
+        const { run, notion } = assigned()
+        // Settled: a row edited in the last minutes is read on every sync.
+        notion.advance(60 * 60_000)
+        await run(["sync"])
+        expect((await run(["catalog", "show", ROW])).code).toBe(0)
+        const found = searcher(run)
+        const check = async () => {
+          expect(await found("person:ada.synthetic@example.test")).toContain(ROW)
+          expect(await found('person:"Bea Synthetic"')).toContain(ROW)
+          expect(await found(`person:${OWNER}`)).toContain(ROW)
+          expect(await found("person:nobody@example.test")).toEqual([])
+        }
+        await check()
+        expect((await run(["catalog", "import"])).code).toBe(0)
+        await check()
+        expect((await run(["sync"])).code).toBe(0)
+        await check()
+      })
+
+      it("a row's new Owner replaces the old one in catalog search and in the row's links", async () => {
+        const { run, notion, env } = assigned()
+        const ada = await personWithEmail(env, "ada.synthetic@example.test")
+        await run(["sync"])
+        expect(await pagesOf(env, ada)).toEqual([expect.objectContaining({ role: "property:Owner" })])
+        const found = searcher(run)
+        notion.advance(60 * 60_000)
+        notion.edit(ROW, {
+          properties: { Owner: { type: "people", people: [user(REVIEWER)] }, Reviewer: { type: "people", people: [] } },
+        })
+        await run(["sync"])
+        expect(await pagesOf(env, ada)).toEqual([])
+        expect(await found("person:ada.synthetic@example.test")).toEqual([])
+        expect(await found("person:bea.synthetic@example.test")).toContain(ROW)
+        expect((await run(["catalog", "import"])).code).toBe(0)
+        expect(await found("person:ada.synthetic@example.test")).toEqual([])
+        expect(await found("person:bea.synthetic@example.test")).toContain(ROW)
+      })
+
+      it("a row filed from a listing keeps the property people the listing still names, by id and role", async () => {
+        const { run, env } = assigned()
+        await run(["sync"])
+        const file = join(env.WCNOTION_STATE_DIR as string, "profiles", "personal", "sync", "state.json")
+        const state = JSON.parse(readFileSync(file, "utf8")) as {
+          principal: string
+          documents: Record<string, { metadata: NotionFile }>
+        }
+        const read = state.documents[ROW]?.metadata as NotionFile
+        const { people: _people, propertyPeople: _named, ...bare } = read.providerMetadata
+        const actorsAfter = (propertyPeople?: NotionMetadata["propertyPeople"]) =>
+          withPeople(env, async (store) => {
+            const ingestion = ingestionOf(store)
+            const providerMetadata = { ...bare, ...(propertyPeople ? { propertyPeople } : {}) }
+            await ingestion.catalog.import(state.principal, [{ ...read, providerMetadata }])
+            const entry = await ingestion.catalog.get(state.principal, ROW)
+            return entry?.actors?.map((one) => `${one.role} ${one.id}`).sort()
+          })
+        expect(
+          await actorsAfter([
+            { id: OWNER, role: "property:Owner" },
+            { id: OWNER, role: "property:Reviewer" },
+          ]),
+        ).toEqual([`owner ${CREATOR}`, `property:Owner ${OWNER}`])
+        // An older copy's listing names no property people: they are dropped, as before.
+        expect(await actorsAfter()).toEqual([`owner ${CREATOR}`])
+      })
+
+      it("a row synced before its people properties were linked is read again once and gets its links", async () => {
+        const { run, env, notion } = assigned()
+        const uid = await personWithEmail(env, "ada.synthetic@example.test")
+        notion.advance(60 * 60_000)
+        await run(["sync"])
+        // As 0.18.1 left it: no `propertyPeople` in the sync's state, and no link from the row to its Owner.
+        const file = join(env.WCNOTION_STATE_DIR as string, "profiles", "personal", "sync", "state.json")
+        const state = JSON.parse(readFileSync(file, "utf8")) as {
+          documents: Record<string, { reference: string; metadata: NotionFile }>
+        }
+        const row = state.documents[ROW]
+        delete row?.metadata.providerMetadata.propertyPeople
+        writeFileSync(file, JSON.stringify(state))
+        await withPeople(env, (store) =>
+          store.notes.replaceFileLinks(String(row?.reference).slice("document:".length), []),
+        )
+        expect(await pagesOf(env, uid)).toEqual([])
+        const before = notion.calls.pageMarkdown
+        expect((await run(["sync"])).code).toBe(0)
+        expect(notion.calls.pageMarkdown - before).toBe(1)
+        expect(await pagesOf(env, uid)).toEqual([expect.objectContaining({ role: "property:Owner" })])
+        const after = notion.calls.pageMarkdown
+        await run(["sync"])
+        expect(notion.calls.pageMarkdown).toBe(after)
+      })
+
+      it("does not read an older row again when the connection may not read email addresses", async () => {
+        const { run, env, notion } = assigned("names")
+        notion.advance(60 * 60_000)
+        await run(["sync"])
+        const file = join(env.WCNOTION_STATE_DIR as string, "profiles", "personal", "sync", "state.json")
+        const state = JSON.parse(readFileSync(file, "utf8")) as {
+          documents: Record<string, { metadata: NotionFile }>
+        }
+        delete state.documents[ROW]?.metadata.providerMetadata.propertyPeople
+        writeFileSync(file, JSON.stringify(state))
+        const before = notion.calls.pageMarkdown
+        expect((await run(["sync"])).code).toBe(0)
+        expect(notion.calls.pageMarkdown).toBe(before)
+      })
+
+      it("never makes a bot in a people property a person, a link or a catalog actor", async () => {
+        const { run, env } = assigned("emails", [BOT, OWNER])
+        await run(["sync"])
+        const found = searcher(run)
+        expect(await found(`person:${BOT}`)).toEqual([])
+        expect((await run(["catalog", "import"])).code).toBe(0)
+        expect(await found(`person:${BOT}`)).toEqual([])
+        expect(await found(`person:${OWNER}`)).toContain(ROW)
+        expect(await withPeople(env, (store) => store.people.personOf({ provider: "notion", id: BOT }))).toBeFalsy()
+      })
+
+      it("identities list names only the row's creator and last editor, the contract's roles", async () => {
+        const { run } = assigned()
+        await run(["sync"])
+        const listed = (await run(["identities", "list", ROW])).json() as { item: { items: { role: string }[] } }
+        expect(listed.item.items.length).toBeGreaterThan(0)
+        for (const item of listed.item.items) expect(["owner", "last-editor"]).toContain(item.role)
+      })
+
+      it("identities link joins a row's Owner to a person and moves the row's link to them", async () => {
+        const { run, env } = assigned("names")
+        const uid = await personWithEmail(env, "someone@example.test")
+        await run(["sync"])
+        expect(await pagesOf(env, uid)).toEqual([])
+        const linked = await run(["identities", "link", ROW, OWNER, `person:${uid}`])
+        expect(linked.code, linked.out).toBe(0)
+        expect(await pagesOf(env, uid)).toEqual([expect.objectContaining({ role: "property:Owner" })])
+      })
+
+      it("a creator who is also the Owner gets a link for each role, matched by email", async () => {
+        const { run, env } = assigned("emails", [CREATOR])
+        const uid = await personWithEmail(env, "cid.synthetic@example.test")
+        await run(["sync"])
+        expect((await pagesOf(env, uid)).map((link) => link.role).sort()).toEqual(["owner", "property:Owner"])
+      })
     })
   })
 
