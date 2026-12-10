@@ -1079,6 +1079,21 @@ describe("the knowledge layer and the catalog over the local copy", () => {
         expect(notion.calls.pageMarkdown).toBe(after)
       })
 
+      it("does not read an older row again when the connection may not read email addresses", async () => {
+        const { run, env, notion } = assigned("names")
+        notion.advance(60 * 60_000)
+        await run(["sync"])
+        const file = join(env.WCNOTION_STATE_DIR as string, "profiles", "personal", "sync", "state.json")
+        const state = JSON.parse(readFileSync(file, "utf8")) as {
+          documents: Record<string, { metadata: NotionFile }>
+        }
+        delete state.documents[ROW]?.metadata.providerMetadata.propertyPeople
+        writeFileSync(file, JSON.stringify(state))
+        const before = notion.calls.pageMarkdown
+        expect((await run(["sync"])).code).toBe(0)
+        expect(notion.calls.pageMarkdown).toBe(before)
+      })
+
       it("never makes a bot in a people property a person, a link or a catalog actor", async () => {
         const { run, env } = assigned("emails", [BOT, OWNER])
         await run(["sync"])

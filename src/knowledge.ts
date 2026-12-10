@@ -97,14 +97,14 @@ const contributors = (frontMatter: unknown) =>
     person.role === "owner" || person.role === "last-editor" ? [{ ...person, role: person.role }] : [],
   )
 
+const MOST_ACTORS = 100
+
 /**
  * Who the catalog's `person:` finds a page by: its creator, last editor and the people its people properties name.
  * Only a read names them and tells a bot from a person; a listing gives bare Notion ids, so from a listing only the
  * people an earlier read named are kept, while their ids and roles still match. A page listed under a page has no
  * people properties, so none are kept for it.
  */
-const MOST_ACTORS = 100
-
 const actorsOf = (file: NotionFile, known: Actors): Actors => {
   const { people, createdBy, lastEditedBy, propertyPeople } = file.providerMetadata
   if (people) {
