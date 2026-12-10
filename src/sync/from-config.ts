@@ -32,9 +32,11 @@ export const notionSourceFromConfig = (call: ServiceApiCall, options: NotionConf
         const { kind, authors, comments, people, propertyPeople } = saved.metadata.providerMetadata
         if (kind !== "page" && kind !== "row") return false
         if (base.reread?.(saved) || comments === undefined) return true
-        // A row read before people properties' people were linked has them as text only; one read links them.
-        if (!propertyPeople && people?.some((person) => person.role.startsWith("property:"))) return true
         const access = options.access?.()
+        // A row read before people properties' people were linked has them as text only; one read links them. Without
+        // email addresses the read would link no one, and each costs several calls, so only then.
+        if (!propertyPeople && access === "emails" && people?.some((person) => person.role.startsWith("property:")))
+          return true
         return authors !== undefined && access !== undefined && ACCESS_RANK[authors] < ACCESS_RANK[access]
       },
     }),

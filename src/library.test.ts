@@ -1006,15 +1006,18 @@ describe("the knowledge layer and the catalog over the local copy", () => {
         await check()
       })
 
-      it("a row's new Owner replaces the old one in catalog search", async () => {
-        const { run, notion } = assigned()
+      it("a row's new Owner replaces the old one in catalog search and in the row's links", async () => {
+        const { run, notion, env } = assigned()
+        const ada = await personWithEmail(env, "ada.synthetic@example.test")
         await run(["sync"])
+        expect(await pagesOf(env, ada)).toEqual([expect.objectContaining({ role: "property:Owner" })])
         const found = searcher(run)
         notion.advance(60 * 60_000)
         notion.edit(ROW, {
           properties: { Owner: { type: "people", people: [user(REVIEWER)] }, Reviewer: { type: "people", people: [] } },
         })
         await run(["sync"])
+        expect(await pagesOf(env, ada)).toEqual([])
         expect(await found("person:ada.synthetic@example.test")).toEqual([])
         expect(await found("person:bea.synthetic@example.test")).toContain(ROW)
         expect((await run(["catalog", "import"])).code).toBe(0)

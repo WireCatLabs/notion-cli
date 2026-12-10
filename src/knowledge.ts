@@ -103,15 +103,20 @@ const contributors = (frontMatter: unknown) =>
  * people an earlier read named are kept, while their ids and roles still match. A page listed under a page has no
  * people properties, so none are kept for it.
  */
+const MOST_ACTORS = 100
+
 const actorsOf = (file: NotionFile, known: Actors): Actors => {
   const { people, createdBy, lastEditedBy, propertyPeople } = file.providerMetadata
-  if (people)
-    return named({ people }).map(({ id, name, email, role }) => ({
+  if (people) {
+    const unique = new Map(named({ people }).map((person) => [`${person.role} ${person.id}`, person]))
+    // cli-core refuses an entry with more actors, and with it the whole import batch.
+    return [...unique.values()].slice(0, MOST_ACTORS).map(({ id, name, email, role }) => ({
       id,
       ...(name ? { name } : {}),
       ...(email ? { email } : {}),
       role,
     }))
+  }
   return known.filter(
     (one) =>
       (one.role === "owner" && one.id === createdBy) ||
