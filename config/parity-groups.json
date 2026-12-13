@@ -36,9 +36,9 @@
       },
       {
         "rule": "same-path-contract",
-        "target": "doctor --deep",
+        "target": "doctor --full-check",
         "only": "wcat",
-        "reason": "wcat doctor --deep also checks its own store (wirecat #672); cli-core leaves --deep to each CLI"
+        "reason": "wcat doctor --full-check also checks its own store (wirecat #672); cli-core leaves it to each CLI"
       },
       {
         "rule": "same-path-contract",
