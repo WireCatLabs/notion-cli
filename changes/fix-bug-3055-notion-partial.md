@@ -1,3 +1,12 @@
+### Changed — may break callers
+
+- **`session end` fails when the keyring is locked** (cli-core 3.23.0), with `provider_unavailable` and reason
+  `credentials.unreachable` (exit 12). It answered that nothing was signed in, with exit 0, and the sign-in was there
+  again after the unlock. Watch for: a script that signs out must unlock the keyring first and run it again.
+- **Five errors carry their own reason:** `notion.mirror-same-name`, `notion.mirror-no-id`,
+  `notion.mirror-not-markdown`, `notion.mirror-has-children` and `sync.cursor-invalid`. They carried the general reason of
+  their code. Watch for: a script that matched the general reason must match these.
+
 ### Fixed
 
 - `sync` and `meetings sync` no longer keep a page or a transcript that Notion cut as if it were whole. Blocks Notion
@@ -10,5 +19,3 @@
   text is sent again.
 - `meetings sync` reads every note when more than 50 were edited in one minute. Before, it left out the rest and every
   note edited later, and answered that it was complete.
-- An error of a mirrored folder (two pages of one name, a file that is not Markdown, a page with pages under it) and of
-  a damaged sync position carries its own reason. Before, it carried only the general reason of its code.
