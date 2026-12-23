@@ -39,6 +39,7 @@ import {
 } from "./files.js"
 import { frontMatter, frontMatterLines, titleOf } from "./front-matter.js"
 import { pageText } from "./markdown.js"
+import { PAGE_SIZE, rowPage } from "./row-page.js"
 import { listedPeople, pagePeople } from "./users.js"
 
 export {
@@ -60,7 +61,6 @@ const MINUTE = 60_000
 export const SETTLE_MS = 3 * MINUTE
 export const MIN_OVERLAP_MS = 2 * MINUTE
 const DEFAULTS = { overlapMs: 10 * MINUTE, walkEveryMs: 24 * 60 * MINUTE, maxRequests: 2000 }
-const PAGE_SIZE = 100
 
 const minus = (iso: string, ms: number) => new Date(Date.parse(iso) - ms).toISOString()
 const later = (a: string | null, b: string | null) => (!a ? b : !b ? a : Date.parse(a) >= Date.parse(b) ? a : b)
@@ -256,28 +256,13 @@ export const notionSource = (
     }
   }
 
-  /** One page of a data source's rows, oldest first: created from `after` on, and edited since `since`. */
-  const rowPage = (source: string, after: string | undefined, since: string | null, start: string | undefined) => {
-    const filters = [
-      ...(since ? [{ timestamp: "last_edited_time" as const, last_edited_time: { on_or_after: since } }] : []),
-      ...(after ? [{ timestamp: "created_time" as const, created_time: { on_or_after: after } }] : []),
-    ]
-    const filter = filters.length > 1 ? { and: filters } : filters[0]
-    return reads.queryDataSource(source, {
-      ...(filter ? { filter } : {}),
-      sorts: [{ timestamp: "created_time", direction: "ascending" }],
-      page_size: PAGE_SIZE,
-      ...(start ? { start_cursor: start } : {}),
-    })
-  }
-
   /**
    * A page of rows and where the next starts: from its last row's minute on, as Notion rounds `created_time` to the
    * minute, or by the query's own position while a whole page shares one minute. `missing`: the known rows created
    * within the span the page covered that it did not return, to read directly before any counts as gone.
    */
   const rowsPage = async (database: string, source: string, at: RowPosition, since: string | null) => {
-    const page = await rowPage(source, at.after, since, at.start)
+    const page = await rowPage(reads, source, at, since)
     const last = page.results.at(-1)?.created_time
     const more = page.has_more && page.next_cursor && last ? { cursor: page.next_cursor, last } : undefined
     const dense = more && at.after !== undefined && Date.parse(more.last) <= Date.parse(at.after)
@@ -731,10 +716,16 @@ export const notionSource = (
           continue
         }
         pass.next = later(pass.next, result.last_edited_time)
-        if (result.parent.type !== "workspace") continue
+        if (unlistedRow(result)) continue
+        // The mark moves past every page seen here, so each edit is sent now, also one the walk cannot reach.
+        const before = known.get(result.id)
+        const nested = before !== undefined && before.parents[0] !== WORKSPACE_ROOT
+        if (nested && before.version === versionOf(result.last_edited_time)) continue
         const file = await pageFile(result)
-        shown(file.id)
         if (changedPage(file)) emit(file)
+        // The top holds the pages whose parent the token cannot see too, and only a walk of them finds what is below.
+        if (file.parents[0] !== WORKSPACE_ROOT) continue
+        shown(file.id)
         queue({ t: "walk", id: file.id })
       }
     }
