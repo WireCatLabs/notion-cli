@@ -270,7 +270,7 @@ const guardedText = async (
   const folder = mkdtempSync(join(tmpdir(), "wcnotion-update-"))
   try {
     const from = join(folder, "text")
-    writeFileSync(from, markdown ?? "", { mode: 0o600 })
+    writeFileSync(from, markdown ?? "", { flag: "wx", mode: 0o600 })
     const done = await guardedFileWrite({
       target: target as FileTarget,
       versions,

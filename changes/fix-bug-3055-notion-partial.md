@@ -10,3 +10,5 @@
   text is sent again.
 - `meetings sync` reads every note when more than 50 were edited in one minute. Before, it left out the rest and every
   note edited later, and answered that it was complete.
+- An error of a mirrored folder (two pages of one name, a file that is not Markdown, a page with pages under it) and of
+  a damaged sync position carries its own reason. Before, it carried only the general reason of its code.
