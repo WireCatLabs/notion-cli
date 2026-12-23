@@ -12,6 +12,7 @@
  * - A list answer cut at Notion's 10,000-result cap carries `request_status.type: "incomplete"`; search too.
  *
  * Endpoint pages: https://developers.notion.com/reference/post-search, /query-a-data-source, /retrieve-a-page,
+ * /retrieve-a-page-property,
  * /retrieve-a-database, /retrieve-a-block, /get-block-children, /retrieve-page-markdown, /get-self, /get-user,
  * /list-comments.
  */
@@ -209,6 +210,12 @@ export interface NotionSelf {
   bot?: { workspace_id?: string; workspace_name?: string | null; owner?: { type: "workspace" | "user" } }
 }
 
+/** One reference of a page property read on its own (https://developers.notion.com/reference/retrieve-a-page-property). */
+export type NotionPropertyItem = { object: "property_item" } & (
+  | { type: "relation"; relation: { id: string } }
+  | { type: "people"; people: NotionUser }
+)
+
 export interface NotionReads {
   /** `GET /v1/users/me`. */
   self(): Promise<NotionSelf>
@@ -220,6 +227,8 @@ export interface NotionReads {
   queryDataSource(id: string, request: NotionQueryRequest): Promise<NotionList<NotionPage>>
   /** `GET /v1/pages/{id}`. A trashed page answers with `in_trash: true`. */
   retrievePage(id: string): Promise<NotionPage>
+  /** `GET /v1/pages/{id}/properties/{property}`, one page of up to 100: a page itself carries at most 25 references. */
+  pageProperty(id: string, property: string, startCursor?: string): Promise<NotionList<NotionPropertyItem>>
   /** `GET /v1/databases/{id}`, with its data sources. */
   retrieveDatabase(id: string): Promise<NotionDatabase>
   /** `GET /v1/blocks/{id}`, to climb from a page whose parent is a block to the page that holds it. */

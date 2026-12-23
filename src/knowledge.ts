@@ -54,6 +54,7 @@ export const ingestionOf = (store: MessageStore): ReturnType<typeof documentInge
       modifiedAt: metadata.modifiedAt ?? null,
       properties: metadata.providerMetadata.frontMatter ?? {},
       people: metadata.providerMetadata.people ?? [],
+      ...(metadata.providerMetadata.truncated ? { truncated: true } : {}),
       ...(metadata.providerMetadata.missingBlocks ? { missingBlocks: metadata.providerMetadata.missingBlocks } : {}),
     }),
   })

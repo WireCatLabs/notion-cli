@@ -27,7 +27,11 @@ export const REASONS = defineReasons(
       ["notion.truncated", "provider_error", "Notion gave only part of the page"],
       ["notion.failed", "provider_error", "a Notion read failed"],
       ["notion.search-incomplete", "provider_error", "Notion cut the search for edits short"],
-      ["notion.window-too-dense", "validation_error", "more than 10,000 rows of one database share one minute"],
+      [
+        "notion.window-too-dense",
+        "validation_error",
+        "too many rows or meeting notes share one minute to list them all",
+      ],
       ["notion.search-capped", "provider_error", "Notion's search gave only its 10,000 most recent results"],
       ["notion.database-unreadable", "not_found", "a database search listed could not be read"],
       ["notion.child-unreadable", "not_found", "a child page or database Notion would not give was left out"],

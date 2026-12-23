@@ -1,8 +1,7 @@
 import { CliError, isCliError } from "@wirecat/cli-base"
 import { deadlineMargin } from "@wirecat/cli-core"
-import type { SourceChange, SourceContent } from "@wirecat/cli-core/documents"
+import type { SourceChange } from "@wirecat/cli-core/documents"
 import { isItemError, isNotFound, isRefused } from "../notion/errors.js"
-import { withoutSignedLinks } from "../notion/links.js"
 import type {
   NotionBlock,
   NotionDatabase,
@@ -13,7 +12,6 @@ import type {
   NotionReads,
 } from "../notion/reads.js"
 import { browseLevel, type NotionSource } from "./browse.js"
-import { pageComments } from "./comments.js"
 import {
   type BlockPosition,
   decodeCursor,
@@ -37,9 +35,10 @@ import {
   WORKSPACE_ROOT,
   workspaceFile,
 } from "./files.js"
-import { frontMatter, frontMatterLines, titleOf } from "./front-matter.js"
-import { pageText } from "./markdown.js"
-import { listedPeople, pagePeople } from "./users.js"
+import { titleOf } from "./front-matter.js"
+import { pageContent } from "./page-content.js"
+import { PAGE_SIZE, rowPage } from "./row-page.js"
+import { listedPeople } from "./users.js"
 
 export {
   isNotionDocument,
@@ -60,7 +59,6 @@ const MINUTE = 60_000
 export const SETTLE_MS = 3 * MINUTE
 export const MIN_OVERLAP_MS = 2 * MINUTE
 const DEFAULTS = { overlapMs: 10 * MINUTE, walkEveryMs: 24 * 60 * MINUTE, maxRequests: 2000 }
-const PAGE_SIZE = 100
 
 const minus = (iso: string, ms: number) => new Date(Date.parse(iso) - ms).toISOString()
 const later = (a: string | null, b: string | null) => (!a ? b : !b ? a : Date.parse(a) >= Date.parse(b) ? a : b)
@@ -113,6 +111,7 @@ export const notionSource = (
     retrieveDatabase: counted(notion.retrieveDatabase),
     retrieveBlock: counted(notion.retrieveBlock),
     blockChildren: counted(notion.blockChildren),
+    pageProperty: counted(notion.pageProperty),
     pageMarkdown: counted(notion.pageMarkdown),
     comments: counted(notion.comments),
   }
@@ -256,28 +255,13 @@ export const notionSource = (
     }
   }
 
-  /** One page of a data source's rows, oldest first: created from `after` on, and edited since `since`. */
-  const rowPage = (source: string, after: string | undefined, since: string | null, start: string | undefined) => {
-    const filters = [
-      ...(since ? [{ timestamp: "last_edited_time" as const, last_edited_time: { on_or_after: since } }] : []),
-      ...(after ? [{ timestamp: "created_time" as const, created_time: { on_or_after: after } }] : []),
-    ]
-    const filter = filters.length > 1 ? { and: filters } : filters[0]
-    return reads.queryDataSource(source, {
-      ...(filter ? { filter } : {}),
-      sorts: [{ timestamp: "created_time", direction: "ascending" }],
-      page_size: PAGE_SIZE,
-      ...(start ? { start_cursor: start } : {}),
-    })
-  }
-
   /**
    * A page of rows and where the next starts: from its last row's minute on, as Notion rounds `created_time` to the
    * minute, or by the query's own position while a whole page shares one minute. `missing`: the known rows created
    * within the span the page covered that it did not return, to read directly before any counts as gone.
    */
   const rowsPage = async (database: string, source: string, at: RowPosition, since: string | null) => {
-    const page = await rowPage(source, at.after, since, at.start)
+    const page = await rowPage(reads, source, at, since)
     const last = page.results.at(-1)?.created_time
     const more = page.has_more && page.next_cursor && last ? { cursor: page.next_cursor, last } : undefined
     const dense = more && at.after !== undefined && Date.parse(more.last) <= Date.parse(at.after)
@@ -731,10 +715,16 @@ export const notionSource = (
           continue
         }
         pass.next = later(pass.next, result.last_edited_time)
-        if (result.parent.type !== "workspace") continue
+        if (unlistedRow(result)) continue
+        // The mark moves past every page seen here, so each edit is sent now, also one the walk cannot reach.
+        const before = known.get(result.id)
+        const nested = before !== undefined && before.parents[0] !== WORKSPACE_ROOT
+        if (nested && before.version === versionOf(result.last_edited_time)) continue
         const file = await pageFile(result)
-        shown(file.id)
         if (changedPage(file)) emit(file)
+        // The top holds the pages whose parent the token cannot see too, and only a walk of them finds what is below.
+        if (file.parents[0] !== WORKSPACE_ROOT) continue
+        shown(file.id)
         queue({ t: "walk", id: file.id })
       }
     }
@@ -935,46 +925,10 @@ export const notionSource = (
     return { items: [...items.values()], cursor: encodeCursor(cursor) }
   }
 
-  const authors = pagePeople(reads, warn, options.userAccess)
-
-  const discussionOf = pageComments(reads, warn)
-
-  const content = async (id: string, maxChars?: number): Promise<SourceContent<NotionFile>> => {
+  const contentOf = pageContent(reads, options, pageFile)
+  const content = (id: string, maxChars?: number) => {
     containers = new Map()
-    const page = await reads.retrievePage(id)
-    if (page.in_trash) throw new CliError("not_found", "the page is in Notion's trash")
-    const file = await pageFile(page)
-    const body = await pageText(reads, id, (block, code) => {
-      if (code === "permission_error")
-        warn({
-          id: block,
-          code,
-          reason: "notion.left-out",
-          message: `a block of page ${id} was left out of its text: the token may not read it`,
-        })
-    })
-    const fields = frontMatter(page.properties)
-    const discussion = await discussionOf(id)
-    const searchable = [file.name, ...frontMatterLines(fields), body.markdown, discussion.text]
-      .filter(Boolean)
-      .join("\n\n")
-    if (maxChars !== undefined && searchable.length > maxChars)
-      throw new CliError("validation_error", "the page is longer than the text limit", {
-        reason: "source.text-limit",
-        text_limit: maxChars,
-      })
-    const metadata: NotionFile = {
-      ...file,
-      providerMetadata: {
-        ...file.providerMetadata,
-        frontMatter: fields,
-        people: await authors.people(page),
-        authors: authors.access(),
-        ...(body.missing ? { missingBlocks: body.missing } : {}),
-        comments: discussion.comments,
-      },
-    }
-    return { metadata, markdown: body.markdown, text: withoutSignedLinks(searchable).text, tabs: [] }
+    return contentOf(id, maxChars)
   }
 
   return {

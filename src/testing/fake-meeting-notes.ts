@@ -19,30 +19,24 @@ export interface FakeMeetingNote {
   transcript?: string
 }
 
-const MEETING_FILTER = new Set([
-  "title",
-  "attendees",
-  "created_time",
-  "created_by",
-  "last_edited_time",
-  "last_edited_by",
-])
+type Since = Partial<Record<"last_edited_time" | "created_time", number>>
 
-/** The one filter the CLI sends, read as [query meeting notes](https://developers.notion.com/reference/query-meeting-notes) describes it. */
-const editedSince = (filter: unknown): number | undefined | null => {
-  if (filter === undefined) return undefined
+/** The filters the CLI sends, read as [query meeting notes](https://developers.notion.com/reference/query-meeting-notes) describes them. */
+const sinceOf = (filter: unknown): Since | null => {
+  if (filter === undefined) return {}
   const top = filter as { operator?: unknown; filters?: unknown }
-  if (!["and", "or"].includes(String(top.operator)) || !Array.isArray(top.filters) || top.filters.length !== 1)
-    return null
-  const one = top.filters[0] as { property?: unknown; filter?: { operator?: unknown; value?: unknown } }
-  if (!MEETING_FILTER.has(String(one.property)) || one.property !== "last_edited_time") return null
-  if (one.filter?.operator !== "date_is_on_or_after") return null
-  const exact = one.filter.value as { type?: unknown; value?: Record<string, unknown> }
-  const at = exact?.value
-  if (exact?.type !== "exact" || at?.type !== "datetime" || at.time_zone !== "UTC") return null
-  const keys = Object.keys(at).sort().join()
-  if (keys !== "start_date,start_time,time_zone,type") return null
-  return Date.parse(`${String(at.start_date)}T${String(at.start_time)}:00Z`)
+  if (top.operator !== "and" || !Array.isArray(top.filters)) return null
+  const since: Since = {}
+  for (const one of top.filters as { property?: unknown; filter?: { operator?: unknown; value?: unknown } }[]) {
+    if (one.property !== "last_edited_time" && one.property !== "created_time") return null
+    if (one.filter?.operator !== "date_is_on_or_after") return null
+    const exact = one.filter.value as { type?: unknown; value?: Record<string, unknown> }
+    const at = exact?.value
+    if (exact?.type !== "exact" || at?.type !== "datetime" || at.time_zone !== "UTC") return null
+    if (Object.keys(at).sort().join() !== "start_date,start_time,time_zone,type") return null
+    since[one.property] = Date.parse(`${String(at.start_date)}T${String(at.start_time)}:00Z`)
+  }
+  return since
 }
 
 /** Each note's summary, notes and transcript blocks, read as Markdown by their block ids. */
@@ -65,15 +59,22 @@ export const meetingNotesRoute = ({ notes, unavailable, author, error, text }: M
   body: ["filter", "sort", "limit"],
   answer: (_: string, { body = {} }: { body?: Record<string, unknown> | undefined }) => {
     if (unavailable) return error(400, "validation_error")
-    const since = editedSince(body.filter)
+    const since = sinceOf(body.filter)
     const limit = Number(body.limit ?? 50)
-    const sort = body.sort as { property?: unknown; direction?: unknown }[] | undefined
+    const sort = (body.sort as { property?: unknown; direction?: unknown }[] | undefined)?.[0]
     if (since === null || !Number.isInteger(limit) || limit < 1 || limit > 50) return error(400, "validation_error")
-    if (sort && (sort.length !== 1 || sort[0]?.property !== "last_edited_time" || sort[0]?.direction !== "ascending"))
+    if (
+      sort &&
+      (!["last_edited_time", "created_time"].includes(String(sort.property)) || sort.direction !== "ascending")
+    )
       return error(400, "validation_error")
+    const times = (note: FakeMeetingNote) => ({ last_edited_time: note.last_edited_time, created_time: note.start })
+    const by = sort?.property === "created_time" ? "created_time" : "last_edited_time"
     const all = notes
-      .filter((note) => since === undefined || Date.parse(note.last_edited_time) >= since)
-      .sort((a, b) => a.last_edited_time.localeCompare(b.last_edited_time))
+      .filter((note) =>
+        Object.entries(since).every(([name, from]) => Date.parse(times(note)[name as keyof Since]) >= from),
+      )
+      .sort((a, b) => times(a)[by].localeCompare(times(b)[by]))
     const block = (note: FakeMeetingNote) => {
       const base = note.id.slice(0, -2)
       return {

@@ -2,7 +2,7 @@ import type { ServiceApiCall } from "@wirecat/cli-core"
 import { documentSourceFromManifest } from "@wirecat/cli-core/documents"
 import { API } from "../config.js"
 import { SOURCE } from "../generated/wirecat-config.js"
-import { manifestPort } from "../notion/port.js"
+import { manifestPort, type PropertyRead } from "../notion/port.js"
 import type { NotionSource } from "./browse.js"
 import type { NotionFile, NotionSourceOptions, UserAccess } from "./files.js"
 import { notionSource } from "./source.js"
@@ -20,11 +20,18 @@ export interface NotionConfigSourceOptions extends NotionSourceOptions {
  */
 export const notionSourceFromConfig = (call: ServiceApiCall, options: NotionConfigSourceOptions = {}): NotionSource => {
   const { serverTime, ...rest } = options
+  const property: PropertyRead = (path, cursor) =>
+    call("retrieve-a-page-property", {
+      path,
+      query: { page_size: "100", ...(cursor ? { start_cursor: cursor } : {}) },
+      headers: {},
+      fields: {},
+    })
   return documentSourceFromManifest<NotionFile>(SOURCE, {
     api: API.manifest,
     call,
     hooks: ({ read, base }) => ({
-      ...notionSource(manifestPort(read, serverTime), rest),
+      ...notionSource(manifestPort(read, property, serverTime), rest),
       // Only a page or a row has authors and comments. One read with less user information than the connection gives
       // now is read again too, so its people are linked once the owner grants email addresses, and so is one read
       // before the sync kept comments.
