@@ -1,8 +1,7 @@
 import { CliError, isCliError } from "@wirecat/cli-base"
 import { deadlineMargin } from "@wirecat/cli-core"
-import type { SourceChange, SourceContent } from "@wirecat/cli-core/documents"
+import type { SourceChange } from "@wirecat/cli-core/documents"
 import { isItemError, isNotFound, isRefused } from "../notion/errors.js"
-import { withoutSignedLinks } from "../notion/links.js"
 import type {
   NotionBlock,
   NotionDatabase,
@@ -13,7 +12,6 @@ import type {
   NotionReads,
 } from "../notion/reads.js"
 import { browseLevel, type NotionSource } from "./browse.js"
-import { pageComments } from "./comments.js"
 import {
   type BlockPosition,
   decodeCursor,
@@ -37,10 +35,10 @@ import {
   WORKSPACE_ROOT,
   workspaceFile,
 } from "./files.js"
-import { frontMatter, frontMatterLines, titleOf } from "./front-matter.js"
-import { pageText } from "./markdown.js"
+import { titleOf } from "./front-matter.js"
+import { pageContent } from "./page-content.js"
 import { PAGE_SIZE, rowPage } from "./row-page.js"
-import { listedPeople, pagePeople } from "./users.js"
+import { listedPeople } from "./users.js"
 
 export {
   isNotionDocument,
@@ -113,6 +111,7 @@ export const notionSource = (
     retrieveDatabase: counted(notion.retrieveDatabase),
     retrieveBlock: counted(notion.retrieveBlock),
     blockChildren: counted(notion.blockChildren),
+    pageProperty: counted(notion.pageProperty),
     pageMarkdown: counted(notion.pageMarkdown),
     comments: counted(notion.comments),
   }
@@ -926,46 +925,10 @@ export const notionSource = (
     return { items: [...items.values()], cursor: encodeCursor(cursor) }
   }
 
-  const authors = pagePeople(reads, warn, options.userAccess)
-
-  const discussionOf = pageComments(reads, warn)
-
-  const content = async (id: string, maxChars?: number): Promise<SourceContent<NotionFile>> => {
+  const contentOf = pageContent(reads, options, pageFile)
+  const content = (id: string, maxChars?: number) => {
     containers = new Map()
-    const page = await reads.retrievePage(id)
-    if (page.in_trash) throw new CliError("not_found", "the page is in Notion's trash")
-    const file = await pageFile(page)
-    const body = await pageText(reads, id, (block, code) => {
-      if (code === "permission_error")
-        warn({
-          id: block,
-          code,
-          reason: "notion.left-out",
-          message: `a block of page ${id} was left out of its text: the token may not read it`,
-        })
-    })
-    const fields = frontMatter(page.properties)
-    const discussion = await discussionOf(id)
-    const searchable = [file.name, ...frontMatterLines(fields), body.markdown, discussion.text]
-      .filter(Boolean)
-      .join("\n\n")
-    if (maxChars !== undefined && searchable.length > maxChars)
-      throw new CliError("validation_error", "the page is longer than the text limit", {
-        reason: "source.text-limit",
-        text_limit: maxChars,
-      })
-    const metadata: NotionFile = {
-      ...file,
-      providerMetadata: {
-        ...file.providerMetadata,
-        frontMatter: fields,
-        people: await authors.people(page),
-        authors: authors.access(),
-        ...(body.missing ? { missingBlocks: body.missing } : {}),
-        comments: discussion.comments,
-      },
-    }
-    return { metadata, markdown: body.markdown, text: withoutSignedLinks(searchable).text, tabs: [] }
+    return contentOf(id, maxChars)
   }
 
   return {

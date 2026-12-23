@@ -2,8 +2,8 @@ import type { Client } from "@notionhq/client"
 import { CliError, isCliError } from "@wirecat/cli-base"
 import type { MeetingSource, SourceMeeting, SourceParticipant, SummaryContent, TranscriptLine } from "@wirecat/cli-core"
 import * as v from "valibot"
+import { pageText } from "../sync/markdown.js"
 import { mapped, NOTION } from "./errors.js"
-import { withoutSignedLinks } from "./links.js"
 import type { NotionReads } from "./reads.js"
 
 // Each wire name is from Notion's reference, linked at its schema; the strict fake in src/testing/fake-notion.ts
@@ -44,7 +44,11 @@ type WireNote = v.InferOutput<typeof wireNote>
 
 const wireNotes = v.looseObject({ results: v.array(v.unknown()), has_more: v.boolean() })
 
-const wireMarkdown = v.looseObject({ markdown: v.string(), truncated: v.optional(v.boolean()) })
+const wireMarkdown = v.looseObject({
+  markdown: v.string(),
+  truncated: v.optional(v.boolean(), false),
+  unknown_block_ids: v.optional(v.array(v.string()), []),
+})
 
 const parsed = <T>(schema: v.GenericSchema<unknown, T>, value: unknown): T => {
   const result = v.safeParse(schema, value)
@@ -56,8 +60,8 @@ const parsed = <T>(schema: v.GenericSchema<unknown, T>, value: unknown): T => {
 
 /** Notion lists at most 50 a request, with no cursor; the next request starts at the last one's edit time. */
 const PAGE = 50
-/** The most requests one listing makes: 10,000 meeting notes. */
-const MAX_PAGES = 200
+/** Ends a text Notion did not give whole, so that nobody reads a part of a meeting as all of it. */
+const CUT = "[Notion gave only part of this text; the rest is in Notion]"
 /** A note's summary and transcript come after the meeting, and Notion filters by the minute. */
 const OVERLAP_MS = 10 * 60_000
 
@@ -70,6 +74,15 @@ const minuteOf = (iso: string) => {
     time_zone: "UTC",
   }
 }
+
+const onOrAfter = (property: "last_edited_time" | "created_time", iso: string) => ({
+  property,
+  filter: { operator: "date_is_on_or_after" as const, value: { type: "exact" as const, value: minuteOf(iso) } },
+})
+
+const sameMinute = (a: string, b: string) => Math.floor(Date.parse(a) / 60_000) === Math.floor(Date.parse(b) / 60_000)
+/** Before any meeting note could be made. */
+const EARLIEST = "2000-01-01T00:00:00.000Z"
 
 const unavailable = (error: unknown) => {
   if (isCliError(error) && error.code === "validation_error")
@@ -105,22 +118,30 @@ const meetingOf = (note: WireNote): SourceMeeting => {
  * their attendees, AI summary, own notes and transcript. Notion documents no line format for a transcript, so each
  * line is kept as written, with no speaker or time of its own.
  */
-export const meetingNotesSource = (client: Client, reads: NotionReads): MeetingSource => {
+export const meetingNotesSource = (
+  client: Client,
+  reads: NotionReads,
+  warn: (message: string) => void = () => undefined,
+): MeetingSource => {
   const seen = new Map<string, WireNote>()
   const markdownOf = async (block: string | undefined, transcript = false) => {
     if (!block) return null
-    try {
-      const answer = parsed(
+    const read = async (id: string) =>
+      parsed(
         wireMarkdown,
         await mapped(() =>
           client.pages.retrieveMarkdown({
-            page_id: block,
+            page_id: id,
             markdown_version: "v2",
             ...(transcript ? { include_transcript: true } : {}),
           }),
         ),
       )
-      return withoutSignedLinks(answer.markdown).text
+    try {
+      const { markdown, missing, cut } = await pageText(read, block)
+      if (!cut && !missing) return markdown
+      warn(`Notion gave only part of a meeting's ${transcript ? "transcript" : "notes"}; the copy says so at its end`)
+      return `${markdown}\n\n${CUT}`
     } catch (error) {
       if (isCliError(error) && error.code === "not_found") return null
       throw error
@@ -132,34 +153,39 @@ export const meetingNotesSource = (client: Client, reads: NotionReads): MeetingS
     name: "Notion AI meeting notes",
     overlapMs: OVERLAP_MS,
     meetings: async (since) => {
-      let from = since
       const found = new Map<string, WireNote>()
-      for (let page = 0; page < MAX_PAGES; page++) {
+      let edited = since
+      // More than a page edited in one minute cannot be passed by edit time: from there on the listing goes by when
+      // the notes were made, still only those edited since that minute.
+      let made: string | undefined
+      for (;;) {
+        const by = made === undefined ? ("last_edited_time" as const) : ("created_time" as const)
+        const from = made ?? edited
         const answer = parsed(
           wireNotes,
           await mapped(() =>
             client.blocks.meetingNotes.query({
               filter: {
                 operator: "and",
-                filters: [
-                  {
-                    property: "last_edited_time",
-                    filter: { operator: "date_is_on_or_after", value: { type: "exact", value: minuteOf(from) } },
-                  },
-                ],
+                filters: [onOrAfter("last_edited_time", edited), ...(made ? [onOrAfter("created_time", made)] : [])],
               },
-              sort: [{ property: "last_edited_time", direction: "ascending" }],
+              sort: [{ property: by, direction: "ascending" }],
               limit: PAGE,
             }),
           ).catch((error: unknown) => Promise.reject(unavailable(error))),
         )
         const notes = answer.results.map((result) => parsed(wireNote, result))
         for (const note of notes) if (!note.in_trash) found.set(note.id, note)
-        const last = notes.at(-1)?.last_edited_time
+        const last = notes.at(-1)?.[by]
         if (!answer.has_more || !last) break
-        // A whole page edited in one minute cannot be passed by the minute filter; the rest waits for a later edit.
-        if (minuteOf(last).start_time === minuteOf(from).start_time && last.slice(0, 10) === from.slice(0, 10)) break
-        from = last
+        if (sameMinute(last, from)) {
+          if (made !== undefined)
+            throw new CliError("validation_error", `more than ${PAGE} meeting notes were made in one minute`, {
+              reason: "notion.window-too-dense",
+            })
+          made = EARLIEST
+        } else if (made === undefined) edited = last
+        else made = last
       }
       for (const [id, note] of found) seen.set(id, note)
       return [...found.values()].map(meetingOf)

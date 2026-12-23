@@ -2,6 +2,7 @@ import type { Client } from "@notionhq/client"
 import { CliError, isCliError } from "@wirecat/cli-base"
 import * as v from "valibot"
 import { frontMatter, titleOf } from "../sync/front-matter.js"
+import { cutShort, MOST_UNKNOWN } from "../sync/markdown.js"
 import { isItemError, mapped, NOTION } from "./errors.js"
 import { withoutSignedLinks } from "./links.js"
 import { fingerprintOf } from "./page-target.js"
@@ -9,6 +10,7 @@ import { notionPort } from "./port.js"
 import { type Condition, filterFrom, peopleFiltered } from "./properties.js"
 import type { NotionPropertyValue } from "./reads.js"
 import { optionsOf, rowReads } from "./rows.js"
+import { wholeProperties } from "./whole-properties.js"
 
 // Each wire name is from Notion's reference, linked at its schema; the strict fake in src/testing/fake-notion.ts
 // refuses any other. No wire type leaves this file (WC-ARCH-3).
@@ -227,8 +229,6 @@ export const rowSchema = v.strictObject({
 })
 export type Row = v.InferOutput<typeof rowSchema>
 
-/** At most this many unknown blocks are fetched again; Notion lists at most 100. */
-const MORE_BLOCKS = 100
 /** A data source's templates read for `databases show`, in pages of 100. */
 const MORE_TEMPLATES = 500
 /** A database's data sources read for `databases show`; Notion lists at most 100. */
@@ -301,21 +301,20 @@ export const liveReads = (client: Client) => {
       let markdown = page.markdown
       const hidden: string[] = []
       const unread: string[] = []
-      // Notion lists at most 100 unknown blocks, so a cut page with none, or with a full list, may have more.
-      let cut = page.truncated && (page.unknown_block_ids.length === 0 || page.unknown_block_ids.length >= MORE_BLOCKS)
-      for (const block of page.unknown_block_ids.slice(0, MORE_BLOCKS)) {
+      let cut = cutShort(page)
+      for (const block of page.unknown_block_ids.slice(0, MOST_UNKNOWN)) {
         try {
           const part = await read(block)
           const tag = placeholderFor(markdown, block)
           markdown = tag ? markdown.replace(tag, () => part.markdown) : `${markdown}\n\n${part.markdown}`
           for (const more of part.unknown_block_ids) unread.push(more)
-          if (part.truncated && part.unknown_block_ids.length === 0) cut = true
+          if (cutShort(part)) cut = true
         } catch (error) {
           if (!isCliError(error) || error.code !== "not_found") throw error
           hidden.push(block)
         }
       }
-      for (const more of page.unknown_block_ids.slice(MORE_BLOCKS)) unread.push(more)
+      for (const more of page.unknown_block_ids.slice(MOST_UNKNOWN)) unread.push(more)
       const clean = withoutSignedLinks(markdown)
       const issues: Issue[] = [
         ...(hidden.length > 0 ? [{ code: "not_found", reason: "notion.not-shared", source: "notion" } as const] : []),
@@ -425,21 +424,28 @@ export const liveReads = (client: Client) => {
           }),
         ),
       )
-      const items = page.results.map((result): Row => {
+      const items: Row[] = []
+      const partly = new Set<string>()
+      for (const result of page.results) {
         const row = parsed(wireRow, result)
-        const properties = row.properties as unknown as Record<string, NotionPropertyValue>
-        return {
+        const properties = await wholeProperties(
+          port,
+          { id: row.id, properties: row.properties as unknown as Record<string, NotionPropertyValue> },
+          (name) => partly.add(name),
+        )
+        items.push({
           id: row.id,
           title: titleOf(properties),
           url: row.url ?? null,
           created_time: row.created_time ?? null,
           last_edited_time: row.last_edited_time ?? null,
           properties: frontMatter(properties),
-        }
-      })
+        })
+      }
       return {
         dataSource,
         items,
+        partly: [...partly],
         hasMore: page.has_more,
         cursor: page.has_more ? (page.next_cursor ?? undefined) : undefined,
       }

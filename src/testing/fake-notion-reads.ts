@@ -9,6 +9,7 @@ import type {
   NotionPage,
   NotionPageMarkdown,
   NotionParent,
+  NotionPropertyItem,
   NotionPropertyValue,
   NotionQueryRequest,
   NotionReads,
@@ -41,6 +42,8 @@ export interface FakePage {
   markdown?: string
   /** Blocks the Markdown answer leaves out as `<unknown/>`; null is a block the token may not see. */
   unknown?: Record<string, string | null>
+  /** Notion says it cut the text, whatever blocks it names. */
+  truncated?: boolean
   properties?: Record<string, NotionPropertyValue>
   createdBy?: string
   editedBy?: string
@@ -76,6 +79,14 @@ const notFound = (what: string) => new CliError("not_found", `Could not find ${w
 const invalid = (message: string) => new CliError("validation_error", message, { status: 400 })
 const iso = (ms: number) => new Date(Math.floor(ms / MINUTE) * MINUTE).toISOString()
 
+/** A property as a page carries it: 25 references, and for a relation `has_more` when it has others. */
+const inPage = (value: NotionPropertyValue): NotionPropertyValue =>
+  value.type === "relation"
+    ? { ...value, relation: value.relation.slice(0, 25), has_more: value.relation.length > 25 }
+    : value.type === "people"
+      ? { ...value, people: value.people.slice(0, 25) }
+      : value
+
 export class FakeNotion implements NotionReads {
   now: number
   readonly pages = new Map<string, FakePage>()
@@ -100,6 +111,7 @@ export class FakeNotion implements NotionReads {
     search: 0,
     queryDataSource: 0,
     retrievePage: 0,
+    pageProperty: 0,
     retrieveDatabase: 0,
     retrieveBlock: 0,
     blockChildren: 0,
@@ -188,7 +200,7 @@ export class FakeNotion implements NotionReads {
       parent: page.parent,
       url: `https://www.notion.so/${page.id.replaceAll("-", "")}`,
       properties: {
-        ...page.properties,
+        ...Object.fromEntries(Object.entries(page.properties ?? {}).map(([name, value]) => [name, inPage(value)])),
         Name: { id: "title", type: "title", title: [{ plain_text: page.title }] },
       },
     }
@@ -350,6 +362,20 @@ export class FakeNotion implements NotionReads {
     return this.pageJson(page)
   }
 
+  async pageProperty(id: string, property: string, startCursor?: string): Promise<NotionList<NotionPropertyItem>> {
+    this.enter("pageProperty", id)
+    const page = this.pages.get(id)
+    const value = Object.values(page?.properties ?? {}).find((one) => one.id && decodeURIComponent(one.id) === property)
+    if (!page || !this.readable(page) || !value) throw notFound(`property ${property} of page ${id}`)
+    const items: NotionPropertyItem[] =
+      value.type === "relation"
+        ? value.relation.map((relation) => ({ object: "property_item", type: "relation", relation }))
+        : value.type === "people"
+          ? value.people.map((people) => ({ object: "property_item", type: "people", people }))
+          : []
+    return this.paginate(`property:${id}:${property}`, items, startCursor ? { start_cursor: startCursor } : {})
+  }
+
   async retrieveDatabase(id: string): Promise<NotionDatabase> {
     this.enter("retrieveDatabase", id)
     const database = this.databases.get(id)
@@ -430,7 +456,7 @@ export class FakeNotion implements NotionReads {
       const unknown = Object.keys(page.unknown ?? {})
       return {
         markdown: page.markdown ?? `# ${page.title}`,
-        truncated: unknown.length > 0,
+        truncated: page.truncated ?? unknown.length > 0,
         unknown_block_ids: unknown,
       }
     }
@@ -495,6 +521,11 @@ export const fakeNotionCall =
         return listed(notion.queryDataSource(String(path.data_source_id), body))
       case "retrieve-a-page":
         return notion.retrievePage(String(path.page_id))
+      case "retrieve-a-page-property":
+        if (query.page_size !== "100") throw invalid("the sync reads 100 references a page")
+        return listed(
+          notion.pageProperty(String(path.page_id), String(path.property_id), query.start_cursor as string | undefined),
+        )
       case "retrieve-database":
         return notion.retrieveDatabase(String(path.database_id))
       case "retrieve-a-block":

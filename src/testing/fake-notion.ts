@@ -215,6 +215,17 @@ const workspaceRoutes = (workspace: FakeWorkspace): Route[] => [
     answer: (id) => fromWorkspace(() => workspace.retrievePage(id)),
   },
   {
+    // https://developers.notion.com/reference/retrieve-a-page-property; the pattern gives the page's id alone.
+    method: "GET",
+    path: new RegExp(`^/v1/pages/(${UUID})/properties/%3Arel$`, "u"),
+    query: ["start_cursor", "page_size"],
+    answer: (id, { query }) =>
+      fromWorkspace(async () => ({
+        object: "list",
+        ...(await workspace.pageProperty(id, ":rel", query.start_cursor)),
+      })),
+  },
+  {
     method: "GET",
     path: new RegExp(`^/v1/databases/(${UUID})$`, "u"),
     query: [],

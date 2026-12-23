@@ -1221,6 +1221,64 @@ describe("content()", () => {
     expect(content.metadata.providerMetadata.missingBlocks).toBe(1)
   })
 
+  it.each([
+    ["names no block it left out", { markdown: "start", truncated: true }],
+    [
+      "cut a block again and again",
+      { markdown: "start", unknown: Object.fromEntries([["b", "part"]]), truncated: true },
+    ],
+  ])("says so when Notion cut a page and %s", async (_, page) => {
+    const notion = new FakeNotion()
+    notion.addPage({ id: "p", title: "P", parent: top, ...page })
+    if ("unknown" in page)
+      notion.pageMarkdown = async () => ({ markdown: "part", truncated: true, unknown_block_ids: ["b"] })
+    const warnings: SyncWarning[] = []
+    const content = await configSource(notion, { warn: (warning) => warnings.push(warning) }).content("p")
+    expect(content.metadata.providerMetadata.truncated).toBe(true)
+    expect(warnings).toContainEqual(expect.objectContaining({ id: "p", reason: "notion.truncated" }))
+  })
+
+  it("keeps a block it read again when no tag in the text names it", async () => {
+    const notion = new FakeNotion()
+    notion.addPage({ id: "p", title: "P", parent: top, markdown: "start", unknown: { b1: "the rest" } })
+    const content = await configSource(notion).content("p")
+    expect(content.markdown).toBe("start\n\nthe rest")
+    expect(content.metadata.providerMetadata.truncated).toBeUndefined()
+  })
+
+  it("keeps every reference of a relation and of people, past the 25 a page carries", async () => {
+    const notion = new FakeNotion()
+    const relation = Array.from({ length: 230 }, (_, at) => ({ id: `ref-${at}` }))
+    const people = Array.from({ length: 40 }, (_, at) => ({
+      object: "user" as const,
+      id: `u${at}`,
+      name: `Person ${at}`,
+    }))
+    notion.addPage({
+      id: "p",
+      title: "P",
+      parent: top,
+      properties: {
+        Projects: { id: "%3Arel", type: "relation", relation },
+        Team: { id: "team", type: "people", people },
+        Few: { id: "few", type: "relation", relation: relation.slice(0, 25) },
+      },
+    })
+    const saved = async (warnings: SyncWarning[] = []) =>
+      (await configSource(notion, { warn: (warning) => warnings.push(warning) }).content("p")).metadata.providerMetadata
+        .frontMatter
+    expect(await saved()).toEqual({
+      Projects: relation.map(({ id }) => id),
+      Team: people.map(({ name }) => name),
+      Few: relation.slice(0, 25).map(({ id }) => id),
+    })
+    expect(notion.calls.pageProperty).toBe(4)
+    notion.failNext("pageProperty", new CliError("permission_error", "restricted", { status: 403 }))
+    const warnings: SyncWarning[] = []
+    expect((await saved(warnings))?.Projects).toHaveLength(25)
+    expect(warnings).toContainEqual(expect.objectContaining({ id: "p", reason: "notion.truncated" }))
+  })
+
   it("refuses a page longer than the text limit with the limit attached, and a trashed page as not found", async () => {
     const notion = new FakeNotion()
     notion.addPage({ id: "long", title: "L", parent: top, markdown: "x".repeat(500) })

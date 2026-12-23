@@ -148,7 +148,7 @@ export const meetingsCommands = (): Command[] => {
             if (source) return source
             refuseOffline(at, "Notion")
             const client = notionClientFor(at, tokenOf(at), (event) => events(event))
-            source = meetingNotesSource(client, notionPort(client))
+            source = meetingNotesSource(client, notionPort(client), outputFor(at).renderer.warn)
             return source
           },
         }

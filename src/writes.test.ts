@@ -457,3 +457,33 @@ it("documents update keeps the text a whole replace overwrites, with or without 
   expect(readFileSync(item.replaced.kept_at, "utf8")).toBe("# Test page\n\nOld fake text")
   expect(notion.pages[PAGE_ID]?.markdown).toBe("New fake text")
 })
+
+it("documents update says the values were changed when the text after them fails", async () => {
+  const values = ["--emoji", "📌", "--text", "Fake new text", "--json"]
+  for (const [answer, code] of [
+    [notionError(400, "validation_error"), "validation_error"],
+    [notionError(503, "service_unavailable"), "outcome_unknown"],
+  ] as const) {
+    const notion = fakeNotion()
+    const { fetch } = notion
+    const failing = {
+      ...notion,
+      fetch: async (...args: Parameters<typeof fetch>) =>
+        args[1]?.method === "PATCH" && String(args[0]).endsWith("/markdown")
+          ? new Response(JSON.stringify(answer.body), {
+              status: answer.status,
+              headers: { "content-type": "application/json" },
+            })
+          : fetch(...args),
+    }
+    const done = await runCli(["personal", "documents", "update", PAGE_ID, ...values], { notion: failing })
+    expect(done.json()).toMatchObject({
+      error: {
+        code,
+        message: expect.stringMatching(/^the page's values, icon or cover were changed.*Send only the text again$/),
+        details: { sent: true },
+        retry: { safe: false },
+      },
+    })
+  }
+})
