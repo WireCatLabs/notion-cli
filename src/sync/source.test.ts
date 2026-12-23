@@ -1092,6 +1092,113 @@ describe("changes()", () => {
     expect((await source.children(WORKSPACE_ROOT)).map((file) => file.id)).toEqual(["shared"])
   })
 
+  describe("a sync on the day of the full walk", () => {
+    const parents: [string, NotionParent][] = [
+      ["at the top of the workspace", top],
+      ["under a page the token cannot see", under("hidden")],
+      ["in a column of a page the token cannot see", { type: "block_id", block_id: "column" }],
+    ]
+    const shared = (parent: NotionParent) => {
+      const fake = new FakeNotion()
+      fake.addPage({ id: "hidden", title: "Hidden", parent: top, shared: false })
+      fake.blocks.set("column", under("hidden"))
+      fake.addDatabase({ id: "hidden-db", title: "Hidden", parent: top, sources: ["hidden-ds"], shared: false })
+      fake.addPage({ id: "loose", title: "Loose", parent: row("hidden-db", "hidden-ds"), markdown: "loose v1" })
+      fake.addPage({ id: "other", title: "Other", parent: top, markdown: "other v1" })
+      fake.addPage({ id: "shared", title: "Shared", parent, markdown: "shared v1" })
+      fake.addPage({ id: "child", title: "Child", parent: under("shared"), markdown: "child v1" })
+      fake.addDatabase({ id: "db", title: "Tasks", parent: under("shared"), sources: ["ds"] })
+      fake.addPage({ id: "row", title: "Row", parent: row("db", "ds"), markdown: "row v1" })
+      return fake
+    }
+    const texts = (run: ReturnType<typeof harness>) =>
+      Object.fromEntries([...run.saved].map(([id, content]) => [id, content.markdown]))
+
+    for (const [where, parent] of parents) {
+      it(`saves every edit a plain sync saves, below a shared page ${where}`, async () => {
+        const syncedAfter = async (wait: number) => {
+          const fake = shared(parent)
+          const run = harness(fake)
+          await run.sync()
+          fake.advance(wait)
+          for (const id of ["shared", "child", "row", "loose"]) fake.edit(id, { markdown: `${id} v2` })
+          fake.addPage({ id: "new", title: "New", parent: under("child"), markdown: "new" })
+          fake.advance(HOUR)
+          // The newest edit is what the mark moves to, an hour past the ones below the shared page.
+          fake.edit("other", { markdown: "other v2" })
+          fake.advance(10 * MINUTE)
+          expect(await run.sync()).toMatchObject({ complete: true, errors: [] })
+          return texts(run)
+        }
+        const plain = await syncedAfter(HOUR)
+        expect(plain).toEqual({
+          other: "other v2",
+          shared: "shared v2",
+          child: "child v2",
+          row: "row v2",
+          new: "new",
+        })
+        expect(await syncedAfter(25 * HOUR)).toEqual(plain)
+      })
+
+      it(`finds a page shared since, last edited long ago, ${where}`, async () => {
+        const fake = shared(top)
+        fake.addPage({ id: "late", title: "Late", parent, markdown: "late", shared: false })
+        fake.advance(48 * HOUR)
+        fake.edit("other", { markdown: "other v2" })
+        const run = harness(fake)
+        await run.sync()
+        fake.page("late").shared = true
+        fake.advance(25 * HOUR)
+        await run.sync()
+        expect(texts(run)).toMatchObject({ late: "late" })
+      })
+    }
+
+    it("saves an edit an earlier walk moved the mark past", async () => {
+      const fake = shared(under("hidden"))
+      const run = harness(fake)
+      await run.sync()
+      fake.advance(HOUR)
+      fake.edit("row", { markdown: "row v2" })
+      fake.advance(HOUR)
+      fake.edit("other", { markdown: "other v2" })
+      const state = run.state()
+      const cursor = decodeCursor(state.cursor as string)
+      state.cursor = encodeCursor({ ...cursor, mark: new Date(fake.now).toISOString() })
+      fake.advance(25 * HOUR)
+      await run.sync()
+      expect(texts(run)).toMatchObject({ row: "row v2" })
+    })
+
+    it("sends an edit to a page whose own walk Notion refuses", async () => {
+      const fake = shared(top)
+      const run = harness(fake)
+      await run.sync()
+      fake.advance(25 * HOUR)
+      fake.edit("child", { markdown: "child v2" })
+      fake.advance(HOUR)
+      fake.edit("other", { markdown: "other v2" })
+      fake.failNext("blockChildren", new CliError("permission_error", "restricted", { status: 403 }), "shared")
+      await run.sync()
+      expect(texts(run)).toMatchObject({ child: "child v2" })
+    })
+
+    it("asks nothing more for a held page in a column that did not change", async () => {
+      const fake = shared(top)
+      fake.blocks.set("inner", under("shared"))
+      fake.addPage({ id: "columned", title: "Columned", parent: { type: "block_id", block_id: "inner" } })
+      const run = harness(fake)
+      await run.sync()
+      fake.advance(25 * HOUR)
+      await run.sync()
+      const before = fake.calls.retrieveBlock
+      fake.advance(25 * HOUR)
+      await run.sync()
+      expect(fake.calls.retrieveBlock).toBe(before)
+    })
+  })
+
   it("refuses an overlap under two minutes", () => {
     expect(() => configSource(new FakeNotion(), { overlapMs: MINUTE })).toThrow(/two minutes/)
   })
@@ -1112,6 +1219,64 @@ describe("content()", () => {
     expect(content.markdown).toContain("filled in")
     expect(content.markdown).toContain("bbbb2222")
     expect(content.metadata.providerMetadata.missingBlocks).toBe(1)
+  })
+
+  it.each([
+    ["names no block it left out", { markdown: "start", truncated: true }],
+    [
+      "cut a block again and again",
+      { markdown: "start", unknown: Object.fromEntries([["b", "part"]]), truncated: true },
+    ],
+  ])("says so when Notion cut a page and %s", async (_, page) => {
+    const notion = new FakeNotion()
+    notion.addPage({ id: "p", title: "P", parent: top, ...page })
+    if ("unknown" in page)
+      notion.pageMarkdown = async () => ({ markdown: "part", truncated: true, unknown_block_ids: ["b"] })
+    const warnings: SyncWarning[] = []
+    const content = await configSource(notion, { warn: (warning) => warnings.push(warning) }).content("p")
+    expect(content.metadata.providerMetadata.truncated).toBe(true)
+    expect(warnings).toContainEqual(expect.objectContaining({ id: "p", reason: "notion.truncated" }))
+  })
+
+  it("keeps a block it read again when no tag in the text names it", async () => {
+    const notion = new FakeNotion()
+    notion.addPage({ id: "p", title: "P", parent: top, markdown: "start", unknown: { b1: "the rest" } })
+    const content = await configSource(notion).content("p")
+    expect(content.markdown).toBe("start\n\nthe rest")
+    expect(content.metadata.providerMetadata.truncated).toBeUndefined()
+  })
+
+  it("keeps every reference of a relation and of people, past the 25 a page carries", async () => {
+    const notion = new FakeNotion()
+    const relation = Array.from({ length: 230 }, (_, at) => ({ id: `ref-${at}` }))
+    const people = Array.from({ length: 40 }, (_, at) => ({
+      object: "user" as const,
+      id: `u${at}`,
+      name: `Person ${at}`,
+    }))
+    notion.addPage({
+      id: "p",
+      title: "P",
+      parent: top,
+      properties: {
+        Projects: { id: "%3Arel", type: "relation", relation },
+        Team: { id: "team", type: "people", people },
+        Few: { id: "few", type: "relation", relation: relation.slice(0, 25) },
+      },
+    })
+    const saved = async (warnings: SyncWarning[] = []) =>
+      (await configSource(notion, { warn: (warning) => warnings.push(warning) }).content("p")).metadata.providerMetadata
+        .frontMatter
+    expect(await saved()).toEqual({
+      Projects: relation.map(({ id }) => id),
+      Team: people.map(({ name }) => name),
+      Few: relation.slice(0, 25).map(({ id }) => id),
+    })
+    expect(notion.calls.pageProperty).toBe(4)
+    notion.failNext("pageProperty", new CliError("permission_error", "restricted", { status: 403 }))
+    const warnings: SyncWarning[] = []
+    expect((await saved(warnings))?.Projects).toHaveLength(25)
+    expect(warnings).toContainEqual(expect.objectContaining({ id: "p", reason: "notion.truncated" }))
   })
 
   it("refuses a page longer than the text limit with the limit attached, and a trashed page as not found", async () => {

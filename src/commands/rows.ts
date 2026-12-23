@@ -79,7 +79,18 @@ const listCommand = () =>
           has_more: found.hasMore,
           paging: "cursor",
           ...(found.cursor === undefined ? {} : { cursor: found.cursor }),
-          args: { database: id },
+          args: {
+            database: id,
+            ...(filter.length ? { filter: filter.map((one) => one.join("")) } : {}),
+          },
+          ...(found.partly.length
+            ? {
+                missing: found.partly.map((name) => ({
+                  field: "items.properties",
+                  why: `Notion gave only the first 25 of ${name} for some rows`,
+                })),
+              }
+            : {}),
         }),
       )
     })

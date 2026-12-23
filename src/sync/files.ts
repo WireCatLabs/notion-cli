@@ -55,6 +55,8 @@ export interface NotionMetadata {
   /** What the read could learn of its authors; a page read before 0.6.0 has none and is read again. */
   authors?: UserAccess
   missingBlocks?: number
+  /** Notion gave only a part of the page's text. */
+  truncated?: true
   /** Whether the read could list the page's comments; a page read before 0.8.0 has none and is read again. */
   comments?: CommentAccess
 }

@@ -3,7 +3,17 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { memoryKeyring } from "@wirecat/cli-base"
 import { describe, expect, it } from "vitest"
-import { FAKE_TOKEN, type FakeMeetingNote, fakeNotion, OTHER_PERSON_ID, PERSON_ID } from "./testing/fake-notion.js"
+import { notionClient } from "./notion/client.js"
+import { meetingNotesSource } from "./notion/meeting-notes.js"
+import type { NotionReads } from "./notion/reads.js"
+import {
+  FAKE_TOKEN,
+  type FakeMeetingNote,
+  type FakePage,
+  fakeNotion,
+  OTHER_PERSON_ID,
+  PERSON_ID,
+} from "./testing/fake-notion.js"
 import { runCli } from "./testing/harness.js"
 
 const note = (n: number, more: Partial<FakeMeetingNote> = {}): FakeMeetingNote => ({
@@ -108,6 +118,51 @@ describe("Notion AI meeting notes in the meetings category", () => {
     const listed = await run(["meetings", "list", "--limit", "100"])
     expect((listed.json() as { items: unknown[] }).items).toHaveLength(55)
   }, 20_000)
+
+  it("goes past 50 notes edited in one minute, and reads those edited after it", async () => {
+    const at = (minute: number) => new Date(Date.UTC(2026, 10, 1, 0, minute)).toISOString()
+    const many = Array.from({ length: 125 }, (_, index) =>
+      note(index + 100, {
+        id: `cccccccc-0000-4000-8000-${String(index).padStart(10, "0")}00`,
+        last_edited_time: at(index < 120 ? 600 : 600 + index),
+        start: at(index),
+        end: at(index + 1),
+        transcript: "",
+        notes: "",
+        summary: "",
+        attendees: [],
+      }),
+    )
+    const notion = fakeNotion({ meetingNotes: many })
+    const source = meetingNotesSource(notionClient({ token: FAKE_TOKEN, fetch: notion.fetch }), {} as NotionReads)
+    const found = await source.meetings("2026-10-01T00:00:00.000Z")
+    expect(new Set(found.map((one) => one.occurrence.id)).size).toBe(125)
+    expect(notion.refusals).toEqual([])
+    for (const one of many) one.start = at(0)
+    await expect(source.meetings("2026-10-01T00:00:00.000Z")).rejects.toMatchObject({
+      details: { reason: "notion.window-too-dense" },
+    })
+  })
+
+  it("reads a long transcript's cut blocks, and says at the end when Notion gave only part", async () => {
+    const long = note(1)
+    const block = "dddddddd-0000-4000-8000-000000000001"
+    const base = long.id.slice(0, -2)
+    const pages: Record<string, FakePage> = {}
+    const { run } = profile(fakeNotion({ meetingNotes: [long], pages }))
+    pages[`${base}03`] = { markdown: "Fake first line", truncated: true, unknown_block_ids: [block] }
+    pages[block] = { markdown: "Fake later line" }
+    await run(["session", "start"], FAKE_TOKEN)
+    const since = ["--since-time", "2026-10-01T00:00:00Z"]
+    expect((await run(["meetings", "sync", ...since])).err).not.toContain("only part")
+    const whole = (await run(["meetings", "transcript", "1"])).out
+    expect(whole).toContain("Fake later line")
+    expect(whole).not.toContain("only part")
+    pages[`${base}03`] = { markdown: "Fake first line", truncated: true }
+    const again = await run(["meetings", "sync", ...since])
+    expect(again.err).toContain("Notion gave only part of a meeting's transcript")
+    expect((await run(["meetings", "transcript", "1"])).out).toContain("Notion gave only part of this text")
+  })
 
   it("reads a summary Notion wrote after the meeting at the next sync", async () => {
     const late = note(3, { summary: "Fake summary 3: first draft." })

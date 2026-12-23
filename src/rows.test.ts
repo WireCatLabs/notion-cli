@@ -1,7 +1,9 @@
 import { mkdirSync, rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
-import { afterEach, expect, it } from "vitest"
+import { CliError } from "@wirecat/cli-base"
+import { afterEach, describe, expect, it } from "vitest"
 import { DATABASE_ID, fakeNotion, notionError, PAGE_ID, PERSON_ID, SOURCE_ID } from "./testing/fake-notion.js"
+import { FakeNotion } from "./testing/fake-notion-reads.js"
 import { runCli } from "./testing/harness.js"
 
 const TEMPLATE_ID = "7e7e7e7e-0000-4000-8000-000000000071"
@@ -310,4 +312,68 @@ it("rows list pages with --limit and --cursor and takes a data source id, and a 
   expect(page.json()).toMatchObject({ error: { code: "validation_error" } })
   const nowhere = await runCli(["personal", "documents", "create", "--title", "T", "--json"], { notion })
   expect(nowhere.json()).toMatchObject({ error: { code: "validation_error" } })
+})
+
+describe("rows list against a workspace with more than one page", () => {
+  const ROW = (at: number) => `abababab-0000-4000-8000-0000000001${String(at).padStart(2, "0")}`
+  const workspace = () => {
+    const fake = new FakeNotion()
+    fake.addDatabase({
+      id: DATABASE_ID,
+      title: "Tasks",
+      parent: { type: "workspace", workspace: true },
+      sources: [SOURCE_ID],
+    })
+    for (const at of [1, 2])
+      fake.addPage({
+        id: ROW(at),
+        title: `Row ${at}`,
+        parent: { type: "data_source_id", data_source_id: SOURCE_ID, database_id: DATABASE_ID },
+        properties: {
+          Projects: {
+            id: "%3Arel",
+            type: "relation",
+            relation: Array.from({ length: 130 }, (_, one) => ({ id: `ref-${one}` })),
+          },
+        },
+      })
+    return fake
+  }
+
+  it("the next page keeps every filter of this one", async () => {
+    const notion = fakeNotion()
+    const more = { object: "list", results: [], has_more: true, next_cursor: "fake-next" }
+    const query = notion.fetch
+    const paged = {
+      ...notion,
+      fetch: async (...args: Parameters<typeof query>) =>
+        String(args[0] instanceof Request ? args[0].url : args[0]).endsWith("/query")
+          ? new Response(JSON.stringify(more), { headers: { "content-type": "application/json" } })
+          : query(...args),
+    }
+    const filters = ["Status=Done", "Due<2026-12-01", "Notes="]
+    const list = ["personal", "rows", "list", DATABASE_ID, ...filters.flatMap((one) => ["--filter", one])]
+    const found = await runCli([...list, "--json"], { notion: paged })
+    expect(found.json()).toMatchObject({
+      next: [{ step: "page.next", args: { database: DATABASE_ID, filter: filters, cursor: "fake-next" } }],
+    })
+    const line = (await runCli(list, { notion: paged })).out
+    for (const one of filters) expect(line).toContain(one)
+  })
+
+  it("lists every reference of a relation, and says which were cut when Notion refuses the rest", async () => {
+    const fake = workspace()
+    const list = ["personal", "rows", "list", DATABASE_ID, "--json"]
+    const whole = (await runCli(list, { notion: fakeNotion({ workspace: fake }) })).json() as {
+      items: { properties: { Projects: string[] } }[]
+    }
+    expect(whole.items.map((item) => item.properties.Projects.length)).toEqual([130, 130])
+    expect(whole).not.toHaveProperty("missing")
+    fake.failNext("pageProperty", new CliError("permission_error", "restricted", { status: 403 }), ROW(1))
+    const cut = await runCli(list, { notion: fakeNotion({ workspace: fake }) })
+    expect(cut.json()).toMatchObject({
+      items: [{ properties: { Projects: { length: 25 } } }, { properties: { Projects: { length: 130 } } }],
+      missing: [{ field: "items.properties", why: expect.stringContaining("Projects") }],
+    })
+  })
 })

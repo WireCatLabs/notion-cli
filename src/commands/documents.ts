@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { CliError, visibleControls } from "@wirecat/cli-base"
+import { CliError, isCliError, visibleControls } from "@wirecat/cli-base"
 import { annotate } from "@wirecat/cli-base/commands"
 import { answerEntity, itemOf, outputFor, REMOTE_READ, REMOTE_WRITE, renderAnswer } from "@wirecat/cli-core"
 import { type FileTarget, fileVersions, guardedFileWrite, keepVersionsForDays } from "@wirecat/cli-core/documents"
@@ -270,7 +270,7 @@ const guardedText = async (
   const folder = mkdtempSync(join(tmpdir(), "wcnotion-update-"))
   try {
     const from = join(folder, "text")
-    writeFileSync(from, markdown ?? "", { mode: 0o600 })
+    writeFileSync(from, markdown ?? "", { flag: "wx", mode: 0o600 })
     const done = await guardedFileWrite({
       target: target as FileTarget,
       versions,
@@ -291,6 +291,17 @@ const guardedText = async (
     rmSync(folder, { recursive: true, force: true })
   }
 }
+
+/** The text failed after the values were set: the answer says so, or the whole command would be sent again. */
+const valuesSet = (error: unknown) =>
+  isCliError(error)
+    ? new CliError(
+        error.code,
+        `the page's values, icon or cover were changed, but its text was not confirmed: ${error.message}. Send only ` +
+          "the text again",
+        { ...error.details, sent: true, retryable: false },
+      )
+    : error
 
 /** `documents update`: the page's whole text replaced or parts of it edited, a row's values, its icon or cover set. */
 export const updateCommand = () =>
@@ -378,7 +389,9 @@ export const updateCommand = () =>
         const text =
           markdown === undefined && !edits
             ? undefined
-            : await guardedText(this, reads, notion, id, change, expected, markdown)
+            : await guardedText(this, reads, notion, id, change, expected, markdown).catch((error: unknown) => {
+                throw set ? valuesSet(error) : error
+              })
         return { set, text }
       })
       const output = outputFor(this)

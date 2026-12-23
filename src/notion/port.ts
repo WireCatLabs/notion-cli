@@ -9,6 +9,7 @@ import type {
   NotionList,
   NotionPage,
   NotionPageMarkdown,
+  NotionPropertyItem,
   NotionReads,
   NotionSelf,
   NotionUserDetail,
@@ -53,6 +54,15 @@ export const notionClock = () => {
   }
 }
 
+/** A page names its properties by ids already escaped for a URL (`%3AUPp`); escaped again they name nothing. */
+const plainId = (property: string) => {
+  try {
+    return decodeURIComponent(property)
+  } catch {
+    return property
+  }
+}
+
 /** The read port src/notion/reads.ts names, over the SDK: the same client, pace, retries and error mapping as the commands. */
 export const notionPort = (client: Client, clock?: ReturnType<typeof notionClock>): NotionReads => ({
   ...(clock ? { serverTime: clock.time } : {}),
@@ -64,6 +74,18 @@ export const notionPort = (client: Client, clock?: ReturnType<typeof notionClock
   queryDataSource: async (id, request) =>
     list<NotionPage>("page", await mapped(() => client.dataSources.query({ data_source_id: id, ...request }))),
   retrievePage: async (id) => kind<NotionPage>("page", await mapped(() => client.pages.retrieve({ page_id: id }))),
+  pageProperty: async (id, property, startCursor) =>
+    list<NotionPropertyItem>(
+      "property_item",
+      await mapped(() =>
+        client.pages.properties.retrieve({
+          page_id: id,
+          property_id: encodeURIComponent(plainId(property)),
+          page_size: 100,
+          ...(startCursor ? { start_cursor: startCursor } : {}),
+        }),
+      ),
+    ),
   retrieveDatabase: async (id) =>
     kind<NotionDatabase>("database", await mapped(() => client.databases.retrieve({ database_id: id }))),
   retrieveBlock: async (id) => kind<NotionBlock>("block", await mapped(() => client.blocks.retrieve({ block_id: id }))),
@@ -97,11 +119,18 @@ export const notionPort = (client: Client, clock?: ReturnType<typeof notionClock
 /** A call the source manifest names in wirecat.config.ts `source.reads`, filled with an id or a cursor. */
 export type NamedRead = (name: string, slots?: { id?: string; cursor?: string }, body?: unknown) => Promise<unknown>
 
+/** Asked beside the named calls: a call in wirecat.config.ts has no place for a second id. */
+export type PropertyRead = (path: { page_id: string; property_id: string }, cursor?: string) => Promise<unknown>
+
 /**
  * The same port over the calls wirecat.config.ts names, sent by cli-core's `api` request path: the sync's every
- * request is one the config lists. The fixed values the SDK added (page size, Markdown version) are in those calls.
+ * request but a property's is one the config lists. The fixed values the SDK added (page size, Markdown version) are in those calls.
  */
-export const manifestPort = (read: NamedRead, serverTime?: () => number | undefined): NotionReads => ({
+export const manifestPort = (
+  read: NamedRead,
+  property: PropertyRead,
+  serverTime?: () => number | undefined,
+): NotionReads => ({
   ...(serverTime ? { serverTime } : {}),
   self: async () => kind<NotionSelf>("user", await read("self")),
   retrieveUser: async (id) => kind<NotionUserDetail>("user", await read("user", { id })),
@@ -109,6 +138,8 @@ export const manifestPort = (read: NamedRead, serverTime?: () => number | undefi
     list<NotionPage | NotionDataSource>(["page", "data_source"], await read("search", {}, request)),
   queryDataSource: async (id, request) => list<NotionPage>("page", await read("query", { id }, request)),
   retrievePage: async (id) => kind<NotionPage>("page", await read("page", { id })),
+  pageProperty: async (id, name, startCursor) =>
+    list<NotionPropertyItem>("property_item", await property({ page_id: id, property_id: plainId(name) }, startCursor)),
   retrieveDatabase: async (id) => kind<NotionDatabase>("database", await read("database", { id })),
   retrieveBlock: async (id) => kind<NotionBlock>("block", await read("block", { id })),
   blockChildren: async (id, startCursor) =>
